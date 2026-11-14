@@ -18,6 +18,10 @@ Sync **Notion, SiYuan, DeepWiki, S3, WebDAV, WebCAL, CalDAV, Email (IMAP), Steam
   <img src="docs/hero.jpg" alt="Hindsight Ingestion task dashboard" width="600">
 </p>
 
+## ✨ Learn more about this project in 2 minutes
+
+https://github.com/user-attachments/assets/f2d5e306-03c2-4d15-88d8-6f9701d085c6
+
 ## ✨ Features
 
 - ⚡ **Incremental sync** — Fetch source changes where supported and skip unchanged items during ingestion.
