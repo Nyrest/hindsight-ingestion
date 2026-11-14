@@ -20,7 +20,7 @@ Sync **Notion, SiYuan, DeepWiki, S3, WebDAV, WebCAL, CalDAV, Email (IMAP), Steam
 
 ## ✨ Learn more about this project in 2 minutes
 
-https://github.com/user-attachments/assets/f2d5e306-03c2-4d15-88d8-6f9701d085c6
+https://github.com/user-attachments/assets/1944b647-b06f-420f-a5ba-4f1b633a871e
 
 ## ✨ Features
 
