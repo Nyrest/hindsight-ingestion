@@ -367,13 +367,17 @@
           },
           "plainText": {
             "type": "boolean"
+          },
+          "videos": {
+            "type": "boolean"
           }
         },
         "required": [
           "plainText",
           "documents",
           "images",
-          "audios"
+          "audios",
+          "videos"
         ],
         "type": "object"
       },
@@ -1316,6 +1320,46 @@
         ],
         "type": "object"
       },
+      "hindsightFeaturesDTO": {
+        "properties": {
+          "bankConfigAPI": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fileUploadAPI": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "knowledgeBanks": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "knowledgeBanks",
+          "fileUploadAPI",
+          "bankConfigAPI"
+        ],
+        "type": "object"
+      },
       "logDTO": {
         "properties": {
           "level": {
@@ -1367,6 +1411,9 @@
       },
       "operationDTO": {
         "properties": {
+          "clientRetries": {
+            "type": "integer"
+          },
           "createdAt": {
             "type": "string"
           },
@@ -1909,6 +1956,13 @@
           "destinationLocked": {
             "type": "boolean"
           },
+          "destinationType": {
+            "enum": [
+              "memory",
+              "knowledge"
+            ],
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -1938,6 +1992,9 @@
           "itemCount": {
             "type": "integer"
           },
+          "knowledgeStrategy": {
+            "type": "string"
+          },
           "lastRun": {
             "anyOf": [
               {
@@ -1947,6 +2004,11 @@
                 "type": "null"
               }
             ]
+          },
+          "maxDeletePercent": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
           },
           "name": {
             "type": "string"
@@ -2018,6 +2080,9 @@
           "sourceFilter",
           "destinationCredentialId",
           "destinationBankId",
+          "destinationType",
+          "knowledgeStrategy",
+          "maxDeletePercent",
           "retainStrategy",
           "customTags",
           "customMetadata",
@@ -2087,6 +2152,16 @@
       },
       "testDTO": {
         "properties": {
+          "features": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/hindsightFeaturesDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "message": {
             "type": "string"
           },
@@ -2448,6 +2523,19 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "destinationType",
+            "required": false,
+            "schema": {
+              "default": "memory",
+              "enum": [
+                "memory",
+                "knowledge"
+              ],
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -2742,6 +2830,19 @@
             "name": "id",
             "required": true,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "destinationType",
+            "required": false,
+            "schema": {
+              "default": "memory",
+              "enum": [
+                "memory",
+                "knowledge"
+              ],
               "type": "string"
             }
           },
@@ -3347,6 +3448,13 @@
                   "destinationCredentialId": {
                     "type": "string"
                   },
+                  "destinationType": {
+                    "enum": [
+                      "memory",
+                      "knowledge"
+                    ],
+                    "type": "string"
+                  },
                   "enabled": {
                     "type": "boolean"
                   },
@@ -3372,6 +3480,14 @@
                       "override"
                     ],
                     "type": "string"
+                  },
+                  "knowledgeStrategy": {
+                    "type": "string"
+                  },
+                  "maxDeletePercent": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "integer"
                   },
                   "name": {
                     "type": "string"
@@ -3638,6 +3754,13 @@
                   "destinationCredentialId": {
                     "type": "string"
                   },
+                  "destinationType": {
+                    "enum": [
+                      "memory",
+                      "knowledge"
+                    ],
+                    "type": "string"
+                  },
                   "enabled": {
                     "type": "boolean"
                   },
@@ -3663,6 +3786,14 @@
                       "override"
                     ],
                     "type": "string"
+                  },
+                  "knowledgeStrategy": {
+                    "type": "string"
+                  },
+                  "maxDeletePercent": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "integer"
                   },
                   "name": {
                     "type": "string"
@@ -3975,6 +4106,53 @@
     "/api/tasks/{id}/full-reingest": {
       "post": {
         "operationId": "post_api_tasks_id_full_reingest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/runTriggeredDTO"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "401": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Basic Auth required"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/apiError"
+                }
+              }
+            },
+            "description": "API error"
+          }
+        }
+      }
+    },
+    "/api/tasks/{id}/reprocess": {
+      "post": {
+        "operationId": "post_api_tasks_id_reprocess",
         "parameters": [
           {
             "in": "path",

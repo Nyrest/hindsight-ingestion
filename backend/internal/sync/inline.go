@@ -19,6 +19,9 @@ func (r *runner) contentRequest(item connectors.SourceItem) connectors.ContentRe
 
 func (r *runner) itemFingerprint(item connectors.SourceItem, tags []string, metadata map[string]string) string {
 	revision := item.Revision
+	if r.knowledge() {
+		return Fingerprint(revision+"\x00knowledge-v1:"+item.Name, r.task.PolicyRevision, r.task.KnowledgeStrategy, tags, nil)
+	}
 	if r.src.Info().Capabilities.SupportsInlineMultimodal {
 		revision += fmt.Sprintf("\x00inline-v1:%t:%t:%d", r.inlineEnabled, r.policy.Images, r.maxSz)
 	}
@@ -29,7 +32,7 @@ func (r *runner) itemFingerprint(item connectors.SourceItem, tags []string, meta
 }
 
 func (r *runner) resolvedObservationScope(item connectors.SourceItem) (json.RawMessage, error) {
-	if r.task.SourceType != "notion" && r.task.SourceType != "siyuan" {
+	if r.knowledge() || (r.task.SourceType != "notion" && r.task.SourceType != "siyuan") {
 		return nil, nil
 	}
 	return r.observationScope.Resolve(observations.DocumentTags{TaskID: r.task.ID, SourceType: r.task.SourceType, SourceGroup: item.Tags})

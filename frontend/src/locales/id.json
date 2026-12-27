@@ -9,7 +9,7 @@
   },
   "app": {
     "name": "Hindsight Ingestion",
-    "tagline": "Sinkronkan sumber data dengan memori Hindsight",
+    "tagline": "Sinkronkan sumber ke Hindsight",
     "version": "v{{version}}",
     "authDisabled": "Autentikasi dinonaktifkan"
   },
@@ -314,7 +314,8 @@
       "globalHelp": "Menggunakan jenis berkas yang dikonfigurasi di Pengaturan.",
       "override": "Kustom",
       "overrideHelp": "Tentukan jenis berkas khusus untuk tugas ini saja."
-    }
+    },
+    "videos": "Video (bank pengetahuan)"
   },
   "source": {
     "type": "Jenis sumber",
@@ -324,6 +325,18 @@
     "anonymous": "Anonim (repositori publik)"
   },
   "destination": {
+    "type": "Jenis bank",
+    "knowledge": "Bank pengetahuan",
+    "knowledgeBanks": "Bank pengetahuan",
+    "browseKnowledge": "Pilih bank pengetahuan",
+    "knowledgeHelp": "Cari kutipan asli, halaman, dan media. Tautkan bank ini ke bank memori untuk menggunakannya di Reflect. Lampiran sebaris dan metadata memori dikecualikan.",
+    "memoryHelp": "Ekstrak fakta dari catatan dan peristiwa untuk Recall dan Reflect.",
+    "knowledgeStrategy": "Strategi ingesti",
+    "strategyHelp": "Masukkan strategi yang dikonfigurasi di server, atau biarkan kosong untuk menggunakan default-nya.",
+    "deleteLimit": "Batas penghapusan (%)",
+    "deleteLimitHelp": "Jeda pembersihan jika pemindaian penuh akan menghapus lebih dari persentase dokumen yang sebelumnya disinkronkan ini. Atur ke 0 untuk menonaktifkan.",
+    "percentRange": "Masukkan bilangan bulat dari 0 hingga 100.",
+    "reservedTag": "Tag yang diawali dengan ingestion_task: sudah dicadangkan.",
     "credential": "Kredensial Hindsight",
     "bank": "Bank memori",
     "bankPlaceholder": "ID bank",
@@ -382,7 +395,7 @@
   },
   "tasks": {
     "title": "Tugas",
-    "description": "Setiap tugas menyinkronkan satu sumber ke satu bank memori Hindsight, secara manual atau sesuai jadwal.",
+    "description": "Setiap tugas menyinkronkan satu sumber ke bank memori atau bank pengetahuan, secara manual atau terjadwal.",
     "new": "Tugas baru",
     "neverRun": "Belum pernah dijalankan",
     "reconcileRequired": "Sinkronisasi penuh diperlukan",
@@ -413,7 +426,8 @@
       "disable": "Nonaktifkan",
       "viewRuns": "Lihat riwayat eksekusi",
       "dryRun": "Uji coba (Dry-run)",
-      "deleteDocuments": "Hapus dokumen"
+      "deleteDocuments": "Hapus dokumen",
+      "reprocess": "Ekstrak ulang memori"
     },
     "empty": {
       "title": "Belum ada tugas",
@@ -433,7 +447,10 @@
         "success": "Impor ulang semua konten dimulai"
       },
       "alreadyRunning": "Tugas sudah berjalan",
-      "failed": "Tidak dapat memulai eksekusi"
+      "failed": "Tidak dapat memulai eksekusi",
+      "reprocess": {
+        "success": "Ekstraksi memori dimulai"
+      }
     },
     "cancel": {
       "success": "Pembatalan diminta",
@@ -452,7 +469,7 @@
       "title": "Hapus “{{name}}”?",
       "description": "Menghapus tugas, riwayat eksekusi, dan status sinkronisasi. Secara default, dokumen di Hindsight tetap disimpan.",
       "alsoDeleteDocuments": "Hapus juga dokumen di Hindsight",
-      "documentsHelp": "Jika dipilih, dokumen berlabel tugas ini beserta memori terkait juga akan dihapus dari Hindsight."
+      "documentsHelp": "Hapus juga dokumen milik tugas ini dari Hindsight, termasuk memori atau kutipan terkait."
     },
     "reingest": {
       "title": "Impor ulang semua konten untuk “{{name}}”?",
@@ -470,11 +487,15 @@
         "unavailable": "Progres sementara tidak tersedia. Penghapusan masih berlangsung."
       },
       "title": "Hapus dokumen untuk “{{name}}”?",
-      "description": "Menghapus dokumen berlabel tugas ini beserta memori terkait dari Hindsight. Tugas akan dijeda. Konten sumber tidak terpengaruh.",
+      "description": "Jeda tugas dan hapus dokumennya serta memori atau kutipan terkait dari Hindsight. Sumber tetap tidak berubah.",
       "success": "{{count}} dokumen dihapus",
       "failed": "Tidak dapat menghapus dokumen",
       "success_one": "{{count}} dokumen dihapus",
       "success_other": "{{count}} dokumen dihapus"
+    },
+    "reprocess": {
+      "title": "Ekstrak ulang memori untuk “{{name}}”?",
+      "description": "Hindsight akan mengekstrak fakta lagi dari teks dokumen tersimpan menggunakan parameter retensi yang disimpan. Ini dapat menimbulkan biaya model. Sumber dan kursor sinkronisasi tetap tidak berubah."
     }
   },
   "taskEditor": {
@@ -500,7 +521,7 @@
       "sourceTypeLocked": "Jenis sumber data tidak dapat diubah setelah dibuat. Buat tugas baru jika ingin menggunakan jenis lain.",
       "filtersReconcile": "Mengubah filter menjadwalkan rekonsiliasi penuh; item yang tidak cocok lagi akan dihapus dari Hindsight.",
       "filesReconcile": "Mengubah jenis berkas memicu rekonsiliasi penuh; berkas yang dikecualikan akan dihapus dari Hindsight.",
-      "policyRevision": "Mengubah strategi retensi, tag, atau metadata akan menyinkronkan ulang semua item yang cocok pada eksekusi berikutnya."
+      "policyRevision": "Eksekusi berikutnya memeriksa semua item yang cocok untuk perubahan pada tag atau pengaturan pemrosesan."
     },
     "sections": {
       "general": {
@@ -517,7 +538,7 @@
       },
       "destination": {
         "title": "Tujuan",
-        "description": "Bank memori Hindsight yang menerima konten."
+        "description": "Bank Hindsight yang menerima konten."
       },
       "retain": {
         "title": "Strategi pemrosesan",
@@ -581,7 +602,8 @@
     "mode": {
       "incremental": "Inkremental",
       "full": "Penuh",
-      "reingest": "Impor ulang semua"
+      "reingest": "Impor ulang semua",
+      "reprocess": "Ekstrak ulang memori"
     },
     "counters": {
       "discoveredCount": "Dipindai",

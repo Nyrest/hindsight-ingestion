@@ -50,7 +50,7 @@ func (f *fakeHindsight) handler() http.Handler {
 		defer f.mu.Unlock()
 		switch {
 		case r.URL.Path == "/v1/default/banks" && r.Method == "GET":
-			io.WriteString(w, `{"banks":[{"bank_id":"dest"},{"bank_id":"src"}],"total":2}`)
+			io.WriteString(w, `{"banks":[{"bank_id":"dest","display_alias":"Default"},{"bank_id":"src"}],"total":2}`)
 		case r.URL.Path == "/version":
 			io.WriteString(w, `{"api_version":"0.10.2"}`)
 		case strings.HasSuffix(r.URL.Path, "/config"):
@@ -66,6 +66,20 @@ func (f *fakeHindsight) handler() http.Handler {
 			io.WriteString(w, `{"success":true,"operation_id":"op"}`)
 		case strings.Contains(r.URL.Path, "/operations/"):
 			io.WriteString(w, `{"status":"completed"}`)
+		case strings.HasSuffix(r.URL.Path, "/documents") && r.Method == "GET":
+			items := make([]map[string]any, 0, len(f.docs))
+			for id, d := range f.docs {
+				items = append(items, map[string]any{"id": id, "tags": d["tags"], "document_metadata": d["metadata"]})
+			}
+			json.NewEncoder(w).Encode(map[string]any{"items": items, "total": len(items)})
+		case strings.Contains(r.URL.Path, "/documents/") && r.Method == "GET":
+			id := strings.SplitN(r.URL.Path, "/documents/", 2)[1]
+			d, exists := f.docs[id]
+			if !exists {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"id": id, "tags": d["tags"], "document_metadata": d["metadata"]})
 		case strings.Contains(r.URL.Path, "/documents/") && r.Method == "DELETE":
 			id := strings.SplitN(r.URL.Path, "/documents/", 2)[1]
 			delete(f.docs, id)
@@ -219,6 +233,10 @@ func TestEndToEnd(t *testing.T) {
 	if code := e.do("POST", "/api/credentials/"+credID+"/browse", map[string]any{}, &browse); code != 200 || len(browse["items"].([]any)) != 2 {
 		t.Fatalf("browse: %d %v", code, browse)
 	}
+	first := browse["items"].([]any)[0].(map[string]any)
+	if first["id"] != "dest" || first["name"] != "Default (dest)" {
+		t.Fatalf("alias should be displayed with the stable bank ID: %v", first)
+	}
 
 	// Hindsight remains a destination credential, but is no longer a source.
 	if code := e.do("POST", "/api/tasks", map[string]any{
@@ -300,9 +318,10 @@ func TestEndToEnd(t *testing.T) {
 	if task["reconcileRequired"] != false {
 		t.Fatal("successful reconciliation did not clear the flag")
 	}
-	// Tags change → policy revision + reconcile.
+	// A tag-only edit requires a scan but keeps the extraction policy stable.
+	beforeTags := task["configRevision"].(float64)
 	e.do("PATCH", "/api/tasks/"+taskID, map[string]any{"customTags": []string{"copied", "v2"}}, &task)
-	if task["policyRevision"].(float64) != 2 || task["reconcileRequired"] != true {
+	if task["policyRevision"].(float64) != 1 || task["configRevision"] != beforeTags+1 || task["reconcileRequired"] != true {
 		t.Fatalf("policy change: %v", task)
 	}
 	// Name change → no sync effect.

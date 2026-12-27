@@ -184,6 +184,7 @@ const COPY_KEYS: Record<string, string> = {
   Documents: "documents",
   Images: "images",
   Audios: "audios",
+  Videos: "videos",
   "Notion internal integration token with read access to shared data sources": "notionDescription",
   "SiYuan kernel API endpoint and token (Settings → About → API token)": "siYuanDescription",
   "Local files accessible to the application.": "filesystemDescription",
@@ -217,6 +218,7 @@ const EXISTING_KEYS: Record<string, string> = {
   documents: "filePolicy.documents",
   images: "filePolicy.images",
   audios: "filePolicy.audios",
+  videos: "filePolicy.videos",
 };
 
 export function providerCopy(text: string | undefined, t: (key: string, options?: Record<string, unknown>) => string): string {

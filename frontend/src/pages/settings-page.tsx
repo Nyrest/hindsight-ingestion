@@ -32,7 +32,7 @@ const schema = z.object({
   incrementalSyncEnabled: z.boolean(),
   fullReconcileIntervalHours: z.number({ error: "validation.number" }).int("validation.integer").min(1, "validation.min1"),
   maxFileSizeMB: z.number({ error: "validation.number" }).int("validation.integer").min(1, "validation.min1"),
-  filePolicy: z.object({ plainText: z.boolean(), documents: z.boolean(), images: z.boolean(), audios: z.boolean() }),
+  filePolicy: z.object({ plainText: z.boolean(), documents: z.boolean(), images: z.boolean(), audios: z.boolean(), videos: z.boolean() }),
 });
 type Values = z.infer<typeof schema>;
 
@@ -53,7 +53,7 @@ export default function SettingsPage() {
       incrementalSyncEnabled: true,
       fullReconcileIntervalHours: 24,
       maxFileSizeMB: 100,
-      filePolicy: { plainText: true, documents: true, images: false, audios: false },
+      filePolicy: { plainText: true, documents: true, images: false, audios: false, videos: false },
     },
   });
   const { errors, isDirty } = form.formState;
@@ -230,7 +230,7 @@ export default function SettingsPage() {
             <CardContent>
               <Controller control={form.control} name="observationScope" render={({ field }) => (
                 <ObservationScopeEditor value={field.value} onChange={field.onChange} showFileLimitation
-                  suggestions={(tasks.data ?? []).flatMap(taskTagSuggestions)}
+                  suggestions={(tasks.data ?? []).filter((task) => task.destinationType !== "knowledge").flatMap(taskTagSuggestions)}
                   error={errText(errors.observationScope?.scopes?.message ?? errors.observationScope?.message)} />
               )} />
             </CardContent>

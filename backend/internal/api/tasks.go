@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -45,6 +46,9 @@ type taskDTO struct {
 	SourceFilter            connectors.Filter     `json:"sourceFilter"`
 	DestinationCredentialID string                `json:"destinationCredentialId"`
 	DestinationBankID       string                `json:"destinationBankId"`
+	DestinationType         string                `json:"destinationType" enum:"memory,knowledge"`
+	KnowledgeStrategy       string                `json:"knowledgeStrategy"`
+	MaxDeletePercent        int                   `json:"maxDeletePercent"`
 	RetainStrategy          string                `json:"retainStrategy"`
 	CustomTags              []string              `json:"customTags"`
 	CustomMetadata          map[string]string     `json:"customMetadata"`
@@ -81,7 +85,9 @@ func taskConfigView(t *models.Task) taskDTO {
 		ID: t.ID, Name: t.Name, Enabled: t.Enabled, SourceType: t.SourceType,
 		SourceCredentialID: t.SourceCredentialID, DestinationCredentialID: t.DestinationCredentialID,
 		DestinationBankID: t.DestinationBankID, RetainStrategy: t.RetainStrategy,
-		FilePolicyMode: t.FilePolicyMode, CronExpression: t.CronExpression,
+		DestinationType: destinationType(t.DestinationType), KnowledgeStrategy: t.KnowledgeStrategy,
+		MaxDeletePercent: t.MaxDeletePercent,
+		FilePolicyMode:   t.FilePolicyMode, CronExpression: t.CronExpression,
 		InlineMultimodalMode: t.InlineMultimodalMode, InlineMultimodalEnabled: t.InlineMultimodalEnabled,
 		ConfigRevision: t.ConfigRevision, PolicyRevision: t.PolicyRevision,
 		ReconcileRequired: t.ReconcileRequired, DestinationLocked: t.DestinationLocked,
@@ -146,6 +152,9 @@ type taskBody struct {
 	SourceFilter            *connectors.Filter     `json:"sourceFilter"`
 	DestinationCredentialID *string                `json:"destinationCredentialId"`
 	DestinationBankID       *string                `json:"destinationBankId"`
+	DestinationType         *string                `json:"destinationType" enum:"memory,knowledge"`
+	KnowledgeStrategy       *string                `json:"knowledgeStrategy"`
+	MaxDeletePercent        *int                   `json:"maxDeletePercent"`
 	RetainStrategy          *string                `json:"retainStrategy"`
 	CustomTags              *[]string              `json:"customTags"`
 	CustomMetadata          *map[string]string     `json:"customMetadata"`
@@ -268,7 +277,14 @@ func (s *Server) applyTask(ctx context.Context, t *models.Task, b taskBody, crea
 	t.SourceConfigJSON = mustJSON(cfg)
 	t.SourceFilterJSON = mustJSON(filter)
 
-	destChanged := false
+	t.DestinationType = destinationType(t.DestinationType)
+	if b.DestinationType != nil {
+		t.DestinationType = strings.TrimSpace(*b.DestinationType)
+		if t.DestinationType != "memory" && t.DestinationType != "knowledge" {
+			errs.add("destinationType", "Select memory or knowledge")
+		}
+	}
+	destChanged := t.DestinationType != destinationType(old.DestinationType)
 	if b.DestinationCredentialID != nil && *b.DestinationCredentialID != t.DestinationCredentialID {
 		destChanged = true
 		t.DestinationCredentialID = *b.DestinationCredentialID
@@ -287,14 +303,36 @@ func (s *Server) applyTask(ctx context.Context, t *models.Task, b taskBody, crea
 	}
 	if t.DestinationBankID == "" {
 		errs.add("destinationBankId", "Bank is required")
+	} else if utf8.RuneCountInString(t.DestinationBankID) > 255 {
+		errs.add("destinationBankId", "Bank ID must be at most 255 characters")
 	}
 	if b.RetainStrategy != nil {
 		t.RetainStrategy = strings.TrimSpace(*b.RetainStrategy)
 	}
+	if b.KnowledgeStrategy != nil {
+		t.KnowledgeStrategy = strings.TrimSpace(*b.KnowledgeStrategy)
+	}
+	if utf8.RuneCountInString(t.RetainStrategy) > 255 {
+		errs.add("retainStrategy", "Strategy must be at most 255 characters")
+	}
+	if utf8.RuneCountInString(t.KnowledgeStrategy) > 255 {
+		errs.add("knowledgeStrategy", "Strategy must be at most 255 characters")
+	}
+	if b.MaxDeletePercent != nil {
+		t.MaxDeletePercent = *b.MaxDeletePercent
+		if t.MaxDeletePercent < 0 || t.MaxDeletePercent > 100 {
+			errs.add("maxDeletePercent", "Enter a percentage from 0 to 100")
+		}
+	}
 	if b.CustomTags != nil {
 		var tags []string
 		for _, tag := range *b.CustomTags {
-			if tag = strings.TrimSpace(tag); tag != "" && !slices.Contains(tags, tag) {
+			tag = strings.TrimSpace(tag)
+			if strings.HasPrefix(strings.ToLower(tag), "ingestion_task:") {
+				errs.add("customTags", "Tags starting with ingestion_task: are reserved")
+				continue
+			}
+			if tag != "" && !slices.Contains(tags, tag) {
 				tags = append(tags, tag)
 			}
 		}
@@ -379,6 +417,22 @@ func (s *Server) applyTask(ctx context.Context, t *models.Task, b taskBody, crea
 	if b.InlineMultimodalEnabled != nil {
 		t.InlineMultimodalEnabled = *b.InlineMultimodalEnabled
 	}
+	if t.DestinationType == "knowledge" {
+		if t.RetainStrategy != "" {
+			errs.add("retainStrategy", "Use a knowledge ingestion strategy for this bank")
+		}
+		if t.InlineMultimodalEnabled {
+			errs.add("inlineMultimodalEnabled", "Knowledge banks accept separate files and plain text only")
+		}
+		if t.ObservationScopeMode == "override" {
+			errs.add("observationScopeMode", "Observation scopes apply only to memory banks")
+		}
+		if t.CustomMetadataJSON != "" && t.CustomMetadataJSON != "{}" {
+			errs.add("customMetadata", "Knowledge banks support tags only")
+		}
+	} else if t.KnowledgeStrategy != "" {
+		errs.add("knowledgeStrategy", "Knowledge ingestion strategies apply only to knowledge banks")
+	}
 	if b.PostProcessing != nil {
 		cfg, err := b.PostProcessing.Normalize()
 		var fe *postprocess.FieldError
@@ -396,17 +450,22 @@ func (s *Server) applyTask(ctx context.Context, t *models.Task, b taskBody, crea
 	if creating {
 		return true, errs
 	}
-	policyChanged := old.RetainStrategy != t.RetainStrategy || old.CustomTagsJSON != t.CustomTagsJSON ||
+	policyChanged := destChanged || old.KnowledgeStrategy != t.KnowledgeStrategy ||
+		old.RetainStrategy != t.RetainStrategy ||
 		old.CustomMetadataJSON != t.CustomMetadataJSON || old.InlineMultimodalMode != t.InlineMultimodalMode ||
 		old.InlineMultimodalEnabled != t.InlineMultimodalEnabled ||
 		postprocess.Parse(old.PostProcessJSON).ExecutionKey() != postprocess.Parse(t.PostProcessJSON).ExecutionKey() ||
 		((t.SourceType == "notion" || t.SourceType == "siyuan") && (old.ObservationScopeMode != t.ObservationScopeMode || (t.ObservationScopeMode == "override" && old.ObservationScopeJSON != t.ObservationScopeJSON)))
 	if policyChanged {
 		t.PolicyRevision++
-		// Re-retain matching items: requires observing every item.
+	}
+	// Tags are already part of each fingerprint. Keep the policy revision
+	// stable for a tag-only edit so an unchanged document can use PATCH.
+	tagsChanged := old.CustomTagsJSON != t.CustomTagsJSON
+	if policyChanged || tagsChanged {
 		t.ReconcileRequired = true
 	}
-	if old.SourceCredentialID != t.SourceCredentialID {
+	if destChanged || old.SourceCredentialID != t.SourceCredentialID {
 		resetCursor = true
 	}
 	for _, f := range info.Fields {
@@ -429,7 +488,8 @@ func (s *Server) applyTask(ctx context.Context, t *models.Task, b taskBody, crea
 	}
 	if old.SourceConfigJSON != t.SourceConfigJSON || old.SourceFilterJSON != t.SourceFilterJSON ||
 		old.SourceCredentialID != t.SourceCredentialID || old.FilePolicyJSON != t.FilePolicyJSON ||
-		old.FilePolicyMode != t.FilePolicyMode || old.PostProcessJSON != t.PostProcessJSON || policyChanged {
+		old.FilePolicyMode != t.FilePolicyMode || old.PostProcessJSON != t.PostProcessJSON ||
+		old.MaxDeletePercent != t.MaxDeletePercent || policyChanged || tagsChanged {
 		t.ConfigRevision++
 	}
 	return resetCursor, errs
@@ -501,7 +561,7 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &b) {
 		return
 	}
-	origDestCred, origBank := t.DestinationCredentialID, t.DestinationBankID
+	origDestCred, origBank, origType := t.DestinationCredentialID, t.DestinationBankID, destinationType(t.DestinationType)
 	originalRevision := t.ConfigRevision
 	if t.SourceType == "email" && b.ExpectedConfigRevision != nil && *b.ExpectedConfigRevision != originalRevision {
 		writeError(w, http.StatusConflict, "conflict", "Email task configuration changed; reload the task")
@@ -512,7 +572,11 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 		writeValidation(w, "Please fix the highlighted fields", errs)
 		return
 	}
-	destChanged := t.DestinationCredentialID != origDestCred || t.DestinationBankID != origBank
+	destChanged := t.DestinationCredentialID != origDestCred || t.DestinationBankID != origBank || t.DestinationType != origType
+	if _, active := s.Runs.Active(t.ID); destChanged && active {
+		writeError(w, http.StatusConflict, "conflict", "The destination cannot change during a run")
+		return
+	}
 	errLocked := errors.New("destination locked")
 	errChanged := fmt.Errorf("%s task configuration changed; reload the task", strings.ToUpper(t.SourceType))
 	err = s.DB.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
@@ -529,8 +593,14 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 		if cur.ConfigRevision != originalRevision {
 			return errChanged
 		}
-		if cur.DestinationLocked && destChanged {
-			return errLocked
+		if destChanged {
+			inUse, err := destinationInUse(tx, t.ID)
+			if err != nil {
+				return err
+			}
+			if cur.DestinationLocked || inUse {
+				return errLocked
+			}
 		}
 		t.DestinationLocked = cur.DestinationLocked
 		if t.SourceType == "email" && cur.ReconcileRequired {
@@ -553,7 +623,7 @@ func (s *Server) patchTask(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, errLocked) {
 		writeValidation(w, "Please fix the highlighted fields", map[string]string{
-			"destinationBankId": "Destination is locked after the first successful run; clone the task to change it"})
+			"destinationBankId": "This destination has active or previous writes. Clone the task to change it."})
 		return
 	}
 	if err != nil {
@@ -646,6 +716,10 @@ func (s *Server) runTask(mode string) http.HandlerFunc {
 		var t models.Task
 		if err := s.DB.WithContext(r.Context()).First(&t, "id = ?", id).Error; err != nil {
 			s.fail(w, err)
+			return
+		}
+		if mode == models.SyncReprocess && (destinationType(t.DestinationType) != "memory" || t.SourceType == connectors.SourceCloudflareCrawl) {
+			writeError(w, http.StatusBadRequest, "bad_request", "Only non-shared memory bank tasks support reprocessing")
 			return
 		}
 		runID, err := s.Runs.Start(id, models.TriggerManual, mode, nil, false)

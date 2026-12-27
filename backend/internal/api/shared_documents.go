@@ -13,7 +13,7 @@ func (s *Server) lockSharedDocuments(ctx context.Context, task *models.Task) (sh
 	if err != nil {
 		return shared.Documents{}, nil, err
 	}
-	key, err := shared.TargetKey(cred, task.DestinationBankID)
+	key, err := shared.BankTargetKey(cred, task.DestinationType, task.DestinationBankID)
 	if err != nil {
 		return shared.Documents{}, nil, err
 	}

@@ -420,6 +420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/{id}/reprocess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["post_api_tasks_id_reprocess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/{id}/run": {
         parameters: {
             query?: never;
@@ -547,6 +563,7 @@ export interface components {
             documents: boolean;
             images: boolean;
             plainText: boolean;
+            videos: boolean;
         };
         Filter: {
             advancedQuery: string;
@@ -754,6 +771,11 @@ export interface components {
             status: "ok" | "degraded";
             version: string;
         };
+        hindsightFeaturesDTO: {
+            bankConfigAPI: boolean | null;
+            fileUploadAPI: boolean | null;
+            knowledgeBanks: boolean | null;
+        };
         logDTO: {
             level: string;
             message: string;
@@ -768,6 +790,7 @@ export interface components {
             authUrl: string;
         };
         operationDTO: {
+            clientRetries?: number;
             createdAt: string;
             id: string;
             remoteOperationId: string;
@@ -886,6 +909,8 @@ export interface components {
             destinationBankId: string;
             destinationCredentialId: string;
             destinationLocked: boolean;
+            /** @enum {string} */
+            destinationType: "memory" | "knowledge";
             enabled: boolean;
             filePolicy: components["schemas"]["FilePolicy"];
             /** @enum {string} */
@@ -895,7 +920,9 @@ export interface components {
             /** @enum {string} */
             inlineMultimodalMode: "global" | "override";
             itemCount: number;
+            knowledgeStrategy: string;
             lastRun: components["schemas"]["runDTO"] | null;
+            maxDeletePercent: number;
             name: string;
             nextRunAt: string | null;
             observationScope: components["schemas"]["Scope"];
@@ -922,6 +949,7 @@ export interface components {
             lastSuccessAt: string | null;
         };
         testDTO: {
+            features?: components["schemas"]["hindsightFeaturesDTO"] | null;
             message: string;
             ok: boolean;
         };
@@ -1200,7 +1228,9 @@ export interface operations {
     };
     post_api_credentials_id_browse: {
         parameters: {
-            query?: never;
+            query?: {
+                destinationType?: "memory" | "knowledge";
+            };
             header?: never;
             path: {
                 id: string;
@@ -1424,6 +1454,7 @@ export interface operations {
     get_api_credentials_id_tags: {
         parameters: {
             query: {
+                destinationType?: "memory" | "knowledge";
                 bankId: string;
                 q?: string;
                 limit?: number;
@@ -1891,6 +1922,8 @@ export interface operations {
                     customTags?: string[];
                     destinationBankId: string;
                     destinationCredentialId: string;
+                    /** @enum {string} */
+                    destinationType?: "memory" | "knowledge";
                     enabled?: boolean;
                     expectedConfigRevision?: number;
                     filePolicy?: components["schemas"]["FilePolicy"];
@@ -1899,6 +1932,8 @@ export interface operations {
                     inlineMultimodalEnabled?: boolean;
                     /** @enum {string} */
                     inlineMultimodalMode?: "global" | "override";
+                    knowledgeStrategy?: string;
+                    maxDeletePercent?: number;
                     name: string;
                     observationScope?: components["schemas"]["Scope"];
                     /** @enum {string} */
@@ -2087,6 +2122,8 @@ export interface operations {
                     customTags?: string[];
                     destinationBankId?: string;
                     destinationCredentialId?: string;
+                    /** @enum {string} */
+                    destinationType?: "memory" | "knowledge";
                     enabled?: boolean;
                     expectedConfigRevision?: number;
                     filePolicy?: components["schemas"]["FilePolicy"];
@@ -2095,6 +2132,8 @@ export interface operations {
                     inlineMultimodalEnabled?: boolean;
                     /** @enum {string} */
                     inlineMultimodalMode?: "global" | "override";
+                    knowledgeStrategy?: string;
+                    maxDeletePercent?: number;
                     name?: string;
                     observationScope?: components["schemas"]["Scope"];
                     /** @enum {string} */
@@ -2341,6 +2380,46 @@ export interface operations {
         };
     };
     post_api_tasks_id_full_reingest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["runTriggeredDTO"];
+                };
+            };
+            /** @description Basic Auth required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description API error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["apiError"];
+                };
+            };
+        };
+    };
+    post_api_tasks_id_reprocess: {
         parameters: {
             query?: never;
             header?: never;

@@ -1,7 +1,7 @@
 import { infiniteQueryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { qk } from "@/lib/query";
-import type { BrowseRequest, BrowseResult, CredentialCreate, CredentialPatch } from "@/lib/types";
+import type { BrowseRequest, BrowseResult, CredentialCreate, CredentialPatch, DestinationType } from "@/lib/types";
 
 export function useCredentials() {
   return useQuery({ queryKey: qk.credentials, queryFn: api.listCredentials });
@@ -97,10 +97,10 @@ function mergeBrowsePages(data: InfiniteData<BrowseResult>): BrowseResult {
   };
 }
 
-export function infiniteBrowseOptions(credentialId: string, request: BrowseRequest) {
+export function infiniteBrowseOptions(credentialId: string, request: BrowseRequest, destinationType?: DestinationType) {
   return infiniteQueryOptions({
-    queryKey: [...qk.browse(credentialId, request), "infinite"],
-    queryFn: ({ pageParam, signal }) => api.browse(credentialId, { ...request, cursor: pageParam }, signal),
+    queryKey: [...qk.browse(credentialId, request, destinationType), "infinite"],
+    queryFn: ({ pageParam, signal }) => api.browse(credentialId, { ...request, cursor: pageParam }, signal, destinationType),
     initialPageParam: "",
     getNextPageParam: (lastPage, _pages, _lastParam, params) => {
       const cursor = lastPage.nextCursor;
@@ -114,9 +114,9 @@ export function infiniteBrowseOptions(credentialId: string, request: BrowseReque
   });
 }
 
-export function useInfiniteBrowse(credentialId: string, request: BrowseRequest, enabled = true) {
+export function useInfiniteBrowse(credentialId: string, request: BrowseRequest, enabled = true, destinationType?: DestinationType) {
   const qc = useQueryClient();
-  const options = infiniteBrowseOptions(credentialId, request);
+  const options = infiniteBrowseOptions(credentialId, request, destinationType);
   const query = useInfiniteQuery({ ...options, enabled: enabled && !!credentialId });
   return {
     ...query,

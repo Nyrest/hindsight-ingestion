@@ -1,4 +1,4 @@
-import { AudioLines, FileText, FileType2, Image } from "lucide-react";
+import { AudioLines, FileText, FileType2, Image, Video } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Switch } from "@/components/ui/switch";
 import type { FilePolicy } from "@/lib/types";
@@ -9,9 +9,13 @@ const GROUPS: Array<{ key: keyof FilePolicy; icon: typeof FileText }> = [
   { key: "documents", icon: FileType2 },
   { key: "images", icon: Image },
   { key: "audios", icon: AudioLines },
+  { key: "videos", icon: Video },
 ];
 
-export const DEFAULT_FILE_POLICY: FilePolicy = { plainText: true, documents: true, images: false, audios: false };
+/** File groups a memory bank accepts; videos are ingested by knowledge banks only. */
+export const MEMORY_FILE_GROUPS: Array<keyof FilePolicy> = ["plainText", "documents", "images", "audios"];
+
+export const DEFAULT_FILE_POLICY: FilePolicy = { plainText: true, documents: true, images: false, audios: false, videos: false };
 
 export function FilePolicySwitches({
   value,

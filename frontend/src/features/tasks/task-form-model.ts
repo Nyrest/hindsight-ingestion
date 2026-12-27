@@ -5,12 +5,18 @@ import type { FilePolicy, FilterGroup, SourceSpec, Task, TaskInput } from "@/lib
 import { emptyPipeline, firstInvalidStep, normalizePipeline, type Pipeline } from "./post-processing/model";
 
 export const RESERVED_METADATA_PREFIX = "_ingestion_";
+const RESERVED_TAG_PREFIX = "ingestion_task:";
+
+export function isReservedTag(tag: string): boolean {
+  return tag.trim().toLowerCase().startsWith(RESERVED_TAG_PREFIX);
+}
 
 const filePolicySchema = z.object({
   plainText: z.boolean(),
   documents: z.boolean(),
   images: z.boolean(),
   audios: z.boolean(),
+  videos: z.boolean(),
 });
 
 /** Messages are i18n keys; translated at render time. */
@@ -24,8 +30,12 @@ export const taskFormSchema = (sources: SourceSpec[]) => z
     filterMode: z.enum(["simple", "advanced"]),
     filterGroup: z.custom<FilterGroup>(),
     advancedQuery: z.string(),
+    destinationType: z.enum(["memory", "knowledge"]),
     destinationCredentialId: z.string().min(1, "validation.required"),
     destinationBankId: z.string().trim().min(1, "validation.required"),
+    knowledgeStrategy: z.string(),
+    maxDeletePercent: z.number({ error: "destination.percentRange" })
+      .int("destination.percentRange").min(0, "destination.percentRange").max(100, "destination.percentRange"),
     retainStrategy: z.string(),
     observationScopeMode: z.enum(["global", "override"]),
     observationScope: observationScopeSchema,
@@ -43,9 +53,14 @@ export const taskFormSchema = (sources: SourceSpec[]) => z
     if (source && source.credentialTypes.length > 0 && !source.credentialOptional && !v.sourceCredentialId) {
       ctx.addIssue({ code: "custom", path: ["sourceCredentialId"], message: "validation.required" });
     }
-    metadataRowErrors(v.metadataRows).forEach((msg, i) => {
-      if (msg) ctx.addIssue({ code: "custom", path: ["metadataRows", i, "key"], message: msg });
-    });
+    if (v.destinationType === "memory") {
+      metadataRowErrors(v.metadataRows).forEach((msg, i) => {
+        if (msg) ctx.addIssue({ code: "custom", path: ["metadataRows", i, "key"], message: msg });
+      });
+    }
+    if (v.customTags.some(isReservedTag)) {
+      ctx.addIssue({ code: "custom", path: ["customTags"], message: "destination.reservedTag" });
+    }
     if (v.filterMode === "advanced" && !v.advancedQuery.trim()) {
       ctx.addIssue({ code: "custom", path: ["advancedQuery"], message: "validation.required" });
     }
@@ -70,7 +85,7 @@ export function metadataRowErrors(rows: KeyValueRow[]): string[] {
   });
 }
 
-const DEFAULT_POLICY: FilePolicy = { plainText: true, documents: true, images: false, audios: false };
+const DEFAULT_POLICY: FilePolicy = { plainText: true, documents: true, images: false, audios: false, videos: false };
 
 export function emptyTaskForm(): TaskFormValues {
   return {
@@ -82,8 +97,11 @@ export function emptyTaskForm(): TaskFormValues {
     filterMode: "simple",
     filterGroup: { combinator: "and", rules: [], groups: [] },
     advancedQuery: "",
+    destinationType: "memory",
     destinationCredentialId: "",
     destinationBankId: "",
+    knowledgeStrategy: "",
+    maxDeletePercent: 0,
     retainStrategy: "",
     observationScopeMode: "global",
     observationScope: defaultObservationScope,
@@ -109,8 +127,11 @@ export function taskToForm(t: Task): TaskFormValues {
     filterMode: filter.mode,
     filterGroup: structuredClone(filter.expression),
     advancedQuery: filter.advancedQuery,
+    destinationType: t.destinationType ?? "memory",
     destinationCredentialId: t.destinationCredentialId,
     destinationBankId: t.destinationBankId,
+    knowledgeStrategy: t.knowledgeStrategy ?? "",
+    maxDeletePercent: t.maxDeletePercent ?? 0,
     retainStrategy: t.retainStrategy ?? "",
     observationScopeMode: t.observationScopeMode ?? "global",
     observationScope: t.observationScope ?? defaultObservationScope,
@@ -125,9 +146,54 @@ export function taskToForm(t: Task): TaskFormValues {
   };
 }
 
+/** The bank a task writes to, with the strategies that are only meaningful on that bank. */
+export type DestinationTarget = Pick<TaskFormValues,
+  "destinationType" | "destinationCredentialId" | "destinationBankId" | "knowledgeStrategy" | "retainStrategy">;
+
+/** Bank and strategies for a type on a connection: the saved ones if they belong there, otherwise blank. */
+function targetOn(destinationType: DestinationTarget["destinationType"], destinationCredentialId: string, saved?: DestinationTarget): DestinationTarget {
+  const own = saved?.destinationType === destinationType && saved.destinationCredentialId === destinationCredentialId ? saved : undefined;
+  return {
+    destinationType,
+    destinationCredentialId,
+    destinationBankId: own?.destinationBankId ?? "",
+    knowledgeStrategy: own?.knowledgeStrategy ?? "",
+    retainStrategy: own?.retainStrategy ?? "",
+  };
+}
+
+export function withDestinationType(current: DestinationTarget, type: DestinationTarget["destinationType"], saved?: DestinationTarget): DestinationTarget {
+  return type === current.destinationType ? current : targetOn(type, current.destinationCredentialId, saved);
+}
+
+export function withDestinationCredential(current: DestinationTarget, credentialId: string, saved?: DestinationTarget): DestinationTarget {
+  if (credentialId === current.destinationCredentialId) return current;
+  // Values entered before any connection was picked don't belong to another server.
+  if (!current.destinationCredentialId) return { ...current, destinationCredentialId: credentialId };
+  return targetOn(current.destinationType, credentialId, saved);
+}
+
+/** Settles an edited bank ID; `previousBankId` is the bank the current strategies were chosen for. */
+export function withSettledBank(current: DestinationTarget, previousBankId: string, saved?: DestinationTarget): DestinationTarget {
+  const bank = current.destinationBankId.trim();
+  const previous = previousBankId.trim();
+  if (bank === previous) return current;
+  // A strategy entered before the bank doesn't belong to another bank.
+  if (!previous && (current.knowledgeStrategy || current.retainStrategy)) return current;
+  const own = targetOn(current.destinationType, current.destinationCredentialId, saved);
+  const restore = !!bank && own.destinationBankId.trim() === bank;
+  return {
+    ...current,
+    knowledgeStrategy: restore ? own.knowledgeStrategy : "",
+    retainStrategy: restore ? own.retainStrategy : "",
+  };
+}
+
+/** Options of the other bank type are sent as neutral values, so leftovers in the form never reach the server. */
 export function formToInput(v: TaskFormValues, normalizedConfig: Record<string, unknown>) {
+  const knowledge = v.destinationType === "knowledge";
   const customMetadata: Record<string, string> = {};
-  for (const r of v.metadataRows) {
+  for (const r of knowledge ? [] : v.metadataRows) {
     const k = r.key.trim();
     if (k) customMetadata[k] = r.value;
   }
@@ -142,17 +208,20 @@ export function formToInput(v: TaskFormValues, normalizedConfig: Record<string, 
       expression: v.filterGroup,
       advancedQuery: v.filterMode === "advanced" ? v.advancedQuery : "",
     },
+    destinationType: v.destinationType,
     destinationCredentialId: v.destinationCredentialId,
     destinationBankId: v.destinationBankId.trim(),
-    retainStrategy: v.retainStrategy,
-    observationScopeMode: v.observationScopeMode,
-    observationScope: v.observationScope,
+    knowledgeStrategy: knowledge ? v.knowledgeStrategy.trim() : "",
+    maxDeletePercent: v.maxDeletePercent,
+    retainStrategy: knowledge ? "" : v.retainStrategy,
+    observationScopeMode: knowledge ? "global" : v.observationScopeMode,
+    observationScope: knowledge ? defaultObservationScope : v.observationScope,
     customTags: v.customTags,
     customMetadata,
     filePolicyMode: v.filePolicyMode,
-    inlineMultimodalMode: v.inlineMultimodalMode,
-    inlineMultimodalEnabled: v.inlineMultimodalEnabled,
-    filePolicy: v.filePolicy,
+    inlineMultimodalMode: knowledge ? "global" : v.inlineMultimodalMode,
+    inlineMultimodalEnabled: !knowledge && v.inlineMultimodalEnabled,
+    filePolicy: { ...v.filePolicy, videos: knowledge && v.filePolicy.videos },
     postProcessing: v.postProcessing,
     cronExpression: v.cronExpression.trim(),
   } satisfies TaskInput;
@@ -163,7 +232,7 @@ export function sectionForField(key: string): string {
   if (key === "name" || key === "enabled") return "general";
   if (key.startsWith("sourceFilter")) return "filters";
   if (key.startsWith("source")) return "source";
-  if (key.startsWith("destination")) return "destination";
+  if (key.startsWith("destination") || key === "knowledgeStrategy" || key === "maxDeletePercent") return "destination";
   if (key.startsWith("observationScope")) return "observations";
   if (key === "retainStrategy") return "retain";
   if (key.startsWith("filePolicy")) return "files";

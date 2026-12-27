@@ -52,8 +52,9 @@ function ScopeTagPicker({
     return () => clearTimeout(timer);
   }, [search]);
   const remote = useQuery({
-    queryKey: ["scope-tags", credentialId, bankId, query],
-    queryFn: () => api.tags(credentialId!, bankId!, query ? `*${query}*` : ""),
+    // Observation scopes exist only on memory banks.
+    queryKey: ["scope-tags", credentialId, "memory", bankId, query],
+    queryFn: () => api.tags(credentialId!, bankId!, query ? `*${query}*` : "", "memory"),
     enabled: open && !!credentialId && !!bankId,
     staleTime: 60_000,
     retry: false,

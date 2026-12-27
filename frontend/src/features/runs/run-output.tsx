@@ -61,7 +61,7 @@ export const RunOperationsTable = memo(function RunOperationsTable({ operations,
                   : /complete|success|succeeded|done/i.test(op.status)
                     ? "text-emerald-600 dark:text-emerald-400" : "text-sky-600 dark:text-sky-400")}>{op.status}</span>
               </TableCell>
-              <TableCell className="tabular-nums">{op.retryCount}</TableCell>
+              <TableCell className="tabular-nums">{op.retryCount + (op.clientRetries ?? 0)}</TableCell>
               <TableCell className="text-xs whitespace-nowrap">{formatDateTime(op.createdAt, timezone)}</TableCell>
               <TableCell className="pr-5 text-xs whitespace-nowrap">{formatDateTime(op.updatedAt, timezone)}</TableCell>
             </TableRow>

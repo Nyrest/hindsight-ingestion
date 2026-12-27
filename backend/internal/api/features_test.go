@@ -221,6 +221,11 @@ func TestDocumentCleanup(t *testing.T) {
 	failID = "d3"
 	mu.Unlock()
 	e.db.Create(&models.TaskItem{TaskID: id, SourceItemID: "item", DestinationDocumentID: "d0", DestinationPresent: true, SyncedFingerprint: "synced"})
+	for _, docID := range []string{"d1", "d2", "d3", "d4"} {
+		if err := e.db.Create(&models.TaskItem{TaskID: id, SourceItemID: docID, DestinationDocumentID: docID, DestinationPresent: true}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	var out map[string]any
 	if c := e.do("DELETE", "/api/tasks/"+id+"?deleteDocuments=true", nil, &out); c != 502 {
 		t.Fatal(c, out)
@@ -280,6 +285,9 @@ func TestDocumentCleanup(t *testing.T) {
 	opStatus = "completed"
 	docs["fresh"] = []string{tag}
 	mu.Unlock()
+	if err := e.db.Create(&models.TaskItem{TaskID: id, SourceItemID: "fresh", DestinationDocumentID: "fresh", DestinationPresent: true}).Error; err != nil {
+		t.Fatal(err)
+	}
 	if c := e.do("DELETE", "/api/tasks/"+id+"?deleteDocuments=true", nil, nil); c != 204 {
 		t.Fatal(c)
 	}

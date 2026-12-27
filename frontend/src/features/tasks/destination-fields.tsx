@@ -6,21 +6,66 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BrowseDialog } from "@/features/credentials/browse-dialog";
 import { useStrategies } from "@/features/credentials/api";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import type { DestinationType } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const BANK_DEFAULT = "__bank_default__";
+
+/** i18n key naming a bank of the given type. */
+export function bankTypeLabel(type: DestinationType | undefined): string {
+  return type === "knowledge" ? "destination.knowledge" : "destination.bank";
+}
+
+/** Memory or knowledge bank choice. */
+export function DestinationTypePicker({ value, onChange }: { value: DestinationType; onChange: (v: DestinationType) => void }) {
+  const { t } = useTranslation();
+  return (
+    <RadioGroup
+      value={value}
+      onValueChange={(v) => onChange(v as DestinationType)}
+      aria-label={t("destination.type")}
+      className="grid gap-2 sm:grid-cols-2"
+    >
+      {(["memory", "knowledge"] as const).map((type) => (
+        <label
+          key={type}
+          htmlFor={`dest-type-${type}`}
+          className={cn(
+            "flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2.5",
+            value === type && "border-primary bg-primary/5",
+          )}
+        >
+          <RadioGroupItem id={`dest-type-${type}`} value={type} className="mt-0.5" />
+          <span>
+            <span className="block text-sm font-medium">{t(bankTypeLabel(type))}</span>
+            <span className="block text-xs text-muted-foreground">
+              {t(type === "knowledge" ? "destination.knowledgeHelp" : "destination.memoryHelp")}
+            </span>
+          </span>
+        </label>
+      ))}
+    </RadioGroup>
+  );
+}
 
 /** Bank id input with a "Browse…" picker listing banks of a Hindsight credential. */
 export function BankPicker({
   id,
   credentialId,
+  destinationType,
   value,
   onChange,
+  onSettled,
   invalid,
 }: {
   id?: string;
   credentialId: string;
+  destinationType: DestinationType;
   value: string;
   onChange: (v: string) => void;
+  /** Called once an edit is finished (blur or browse selection), not on every keystroke. */
+  onSettled: () => void;
   invalid?: boolean;
 }) {
   const { t } = useTranslation();
@@ -36,6 +81,7 @@ export function BankPicker({
             onChange(e.target.value);
             setLabel(null);
           }}
+          onBlur={onSettled}
           placeholder={t("destination.bankPlaceholder")}
           className="font-mono text-xs sm:text-xs"
           aria-invalid={invalid}
@@ -63,10 +109,12 @@ export function BankPicker({
           onOpenChange={setOpen}
           credentialId={credentialId}
           kind="bank"
-          title={t("destination.browseBanks")}
+          destinationType={destinationType}
+          title={t(destinationType === "knowledge" ? "destination.browseKnowledge" : "destination.browseBanks")}
           onSelect={(item) => {
             onChange(item.id);
             setLabel(item.name);
+            onSettled();
           }}
         />
       )}

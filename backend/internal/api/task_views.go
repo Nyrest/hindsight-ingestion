@@ -20,6 +20,7 @@ func (s *Server) writeTask(w http.ResponseWriter, r *http.Request, task *models.
 type taskCount struct {
 	TaskID    string
 	ItemCount int64
+	Locked    bool
 }
 
 func (s *Server) taskViews(ctx context.Context, tasks []models.Task) ([]taskDTO, error) {
@@ -50,7 +51,9 @@ func (s *Server) taskViews(ctx context.Context, tasks []models.Task) ([]taskDTO,
 		if view.Enabled {
 			view.NextRunAt = timePtr(next[view.ID])
 		}
-		view.ItemCount, view.State = counts[view.ID], states[view.ID]
+		count := counts[view.ID]
+		view.ItemCount, view.State = count.ItemCount, states[view.ID]
+		view.DestinationLocked = view.DestinationLocked || count.Locked || view.ItemCount > 0
 		if run, ok := latest[view.ID]; ok {
 			summary := runView(&run, view.Name)
 			view.LastRun = &summary
@@ -77,13 +80,16 @@ func (s *Server) taskStates(ctx context.Context, ids []string) (map[string]taskS
 	return states, err
 }
 
-func (s *Server) taskCounts(ctx context.Context, ids []string) (map[string]int64, error) {
+func (s *Server) taskCounts(ctx context.Context, ids []string) (map[string]taskCount, error) {
 	var rows []taskCount
-	err := s.DB.WithContext(ctx).Model(&models.TaskItem{}).Select("task_id, COUNT(*) AS item_count").
-		Where("task_id IN ? AND destination_present = ?", ids, true).Group("task_id").Scan(&rows).Error
-	counts := make(map[string]int64, len(rows))
+	db := s.DB.WithContext(ctx)
+	items := db.Model(&models.TaskItem{}).Select("COUNT(*)").Where("task_id = tasks.id AND destination_present = ?", true)
+	err := db.Model(&models.Task{}).
+		Select("id AS task_id, (?) AS item_count, CASE WHEN destination_locked THEN 1 WHEN EXISTS (?) THEN 1 ELSE 0 END AS locked", items, destinationRuns(db)).
+		Where("id IN ?", ids).Scan(&rows).Error
+	counts := make(map[string]taskCount, len(rows))
 	for _, row := range rows {
-		counts[row.TaskID] = row.ItemCount
+		counts[row.TaskID] = row
 	}
 	return counts, err
 }

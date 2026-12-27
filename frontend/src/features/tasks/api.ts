@@ -88,15 +88,26 @@ export function useDeleteDocuments() {
   return useMutation({ mutationFn: api.deleteTaskDocuments, onSettled: invalidate });
 }
 
-export type TriggerKind = "run" | "fullReconcile" | "fullReingest";
+export type TriggerKind = "run" | "fullReconcile" | "fullReingest" | "reprocess";
 
-/** Trigger a run (run now / full reconcile / full re-ingest) with standard toasts. */
+const TRIGGERS: Record<TriggerKind, (id: string) => Promise<RunTriggered>> = {
+  run: api.runTask,
+  fullReconcile: api.fullReconcileTask,
+  fullReingest: api.fullReingestTask,
+  reprocess: api.reprocessTask,
+};
+
+/** Re-extraction works on text stored in a memory bank; crawl tasks don't support it. */
+export function canReprocess(task: Pick<Task, "destinationType" | "sourceType">): boolean {
+  return task.destinationType !== "knowledge" && task.sourceType !== "cloudflare_crawl";
+}
+
+/** Trigger a run (run now / full reconcile / full re-ingest / reprocess) with standard toasts. */
 export function useTriggerTask() {
   const { t } = useTranslation();
   const invalidate = useInvalidateTasks();
   return useMutation<RunTriggered, Error, { id: string; kind: TriggerKind; name?: string }>({
-    mutationFn: ({ id, kind }) =>
-      kind === "run" ? api.runTask(id) : kind === "fullReconcile" ? api.fullReconcileTask(id) : api.fullReingestTask(id),
+    mutationFn: ({ id, kind }) => TRIGGERS[kind](id),
     onSuccess: (_res, { kind, name }) => {
       toast.success(t(`tasks.trigger.${kind}.success`), { description: name });
     },

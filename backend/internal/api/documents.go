@@ -7,14 +7,16 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Nyrest/hindsight-ingestion/internal/connectors"
 	"gorm.io/gorm"
 
+	"github.com/Nyrest/hindsight-ingestion/internal/connectors"
 	"github.com/Nyrest/hindsight-ingestion/internal/hindsight"
 	"github.com/Nyrest/hindsight-ingestion/internal/models"
+	"github.com/Nyrest/hindsight-ingestion/internal/sync"
 )
 
 var errPendingRetain = errors.New("Hindsight is still processing this task's documents; try again after processing finishes")
+var errDocumentOwnership = errors.New("Document ownership could not be verified. Check conflicting ingestion_task tags and task records before retrying cleanup.")
 
 type deleteDocumentsDTO struct {
 	DeletedCount int `json:"deletedCount"`
@@ -61,28 +63,120 @@ func (s *Server) clearDocuments(ctx context.Context, task *models.Task) (int, er
 	if err != nil {
 		return 0, err
 	}
-	ids, err := client.TaskDocuments(ctx, task.DestinationBankID, task.ID)
+	groups, total, err := s.ownedDocuments(ctx, task, client)
 	if err != nil {
 		return 0, err
 	}
-	deleted := 0
-	progress.setTotal(len(ids))
-	for _, id := range ids {
-		if err := client.DeleteDocument(ctx, task.DestinationBankID, id); err != nil {
-			return deleted, err
-		}
-		deleted++
-		progress.advance(true)
-		if err := s.recordDocumentDeleted(ctx, task.ID, id); err != nil {
-			return deleted, err
-		}
+	progress.setTotal(total)
+	deleted, err := s.deleteOwnedDocuments(ctx, task, client, groups, progress)
+	if err != nil {
+		return deleted, err
 	}
 	// A prior request may have deleted remotely but lost its local acknowledgment.
-	if err := s.DB.WithContext(ctx).Model(&models.TaskItem{}).Where("task_id = ?", task.ID).
-		Updates(map[string]any{"synced_fingerprint": ""}).Error; err != nil {
+	if err := s.DB.WithContext(ctx).Model(&models.TaskItem{}).Where("task_id = ? AND destination_present = ?", task.ID, true).
+		Updates(map[string]any{"destination_present": false, "synced_fingerprint": "", "last_error": ""}).Error; err != nil {
 		return deleted, err
 	}
 	return deleted, nil
+}
+
+// A tag alone is insufficient. Check all candidates before deleting any of
+// them. A memory document written before an interrupted ledger update can be
+// identified by its protected metadata and deterministic document ID.
+func (s *Server) ownedDocuments(ctx context.Context, task *models.Task, client *hindsight.Client) ([]hindsight.DeleteSelection, int, error) {
+	var ids []string
+	if err := s.DB.WithContext(ctx).Model(&models.TaskItem{}).Where("task_id = ? AND destination_present = ?", task.ID, true).
+		Pluck("destination_document_id", &ids).Error; err != nil {
+		return nil, 0, err
+	}
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		seen[id] = false
+	}
+	// Stream pages into bounded groups of IDs. Retaining the full metadata
+	// of every remote document until verification finishes is unnecessary.
+	var groups []hindsight.DeleteSelection
+	lastGroup := make(map[string]int)
+	total := 0
+	collect := func(doc hindsight.Document) error {
+		if doc.Status == "pending" || doc.Status == "processing" {
+			return errPendingRetain
+		}
+		if client.IsKnowledge() && doc.SourceDocumentID != "" {
+			// Knowledge extensions may split files. The server removes child
+			// documents with the parent. Never delete a child separately.
+			return nil
+		}
+		if duplicate, inLedger := seen[doc.ID]; duplicate {
+			return nil
+		} else if !ownsTaskDocument(task, doc, inLedger) {
+			return errDocumentOwnership
+		}
+		seen[doc.ID] = true
+		// Restrict async deletes to a single write run so that delayed
+		// requests cannot select a replacement written by a later sync.
+		runID := ""
+		if !client.IsKnowledge() && doc.Metadata["_ingestion_task_id"] == task.ID {
+			runID, _ = doc.Metadata["_ingestion_write_run"].(string)
+		}
+		idx, exists := lastGroup[runID]
+		if !exists || len(groups[idx].IDs) >= bulkDeleteMax {
+			idx = len(groups)
+			lastGroup[runID] = idx
+			groups = append(groups, hindsight.DeleteSelection{TaskID: task.ID, RunID: runID})
+		}
+		groups[idx].IDs = append(groups[idx].IDs, doc.ID)
+		total++
+		return nil
+	}
+	if err := client.WalkTaskDocuments(ctx, task.DestinationBankID, task.ID, collect); err != nil {
+		return nil, 0, err
+	}
+	// A document missing from the filtered list may already have been
+	// deleted, or it may have lost its task tag. Only the former is safe.
+	for _, id := range ids {
+		if seen[id] || id == "" {
+			continue
+		}
+		doc, err := client.Document(ctx, task.DestinationBankID, id)
+		if err != nil {
+			return nil, 0, err
+		}
+		if doc.ID != "" {
+			if err := collect(doc); err != nil {
+				return nil, 0, err
+			}
+		}
+	}
+	return groups, total, nil
+}
+
+func ownsTaskDocument(task *models.Task, doc hindsight.Document, inLedger bool) bool {
+	tagged := false
+	for _, tag := range doc.Tags {
+		if tag == "ingestion_task:"+task.ID {
+			tagged = true
+		} else if strings.HasPrefix(strings.ToLower(strings.TrimSpace(tag)), "ingestion_task:") {
+			return false
+		}
+	}
+	if !tagged || doc.ID == "" {
+		return false
+	}
+	if owner, present := doc.Metadata["_ingestion_task_id"]; present && owner != task.ID {
+		return false
+	}
+	if source, present := doc.Metadata["_ingestion_source_type"]; present && source != task.SourceType {
+		return false
+	}
+	item, present := doc.Metadata["_ingestion_source_item_id"]
+	if present {
+		id, ok := item.(string)
+		if !ok || id == "" || doc.ID != sync.DocumentID(task.SourceType, task.ID, id) {
+			return false
+		}
+	}
+	return inLedger || (task.DestinationType != "knowledge" && present && doc.Metadata["_ingestion_task_id"] == task.ID)
 }
 
 func (s *Server) taskDestination(ctx context.Context, task *models.Task) (*hindsight.Client, error) {
@@ -90,7 +184,11 @@ func (s *Server) taskDestination(ctx context.Context, task *models.Task) (*hinds
 	if err != nil {
 		return nil, err
 	}
-	return hindsight.NewClient(cred)
+	client, err := hindsight.NewClient(cred)
+	if err != nil {
+		return nil, err
+	}
+	return client.ForBankType(task.DestinationType), nil
 }
 
 func (s *Server) checkPendingRetains(ctx context.Context, task *models.Task) error {
@@ -107,7 +205,7 @@ func (s *Server) checkPendingRetains(ctx context.Context, task *models.Task) err
 		return err
 	}
 	for _, op := range ops {
-		status, err := client.GetOperation(ctx, task.DestinationBankID, op.RemoteOperationID)
+		status, err := sync.CheckOperation(ctx, client, task.DestinationBankID, op)
 		if err != nil {
 			return err
 		}
@@ -143,7 +241,7 @@ func (s *Server) recordDocumentDeleted(ctx context.Context, taskID, documentID s
 }
 
 func (s *Server) documentCleanupError(w http.ResponseWriter, deleted int, err error) {
-	if errors.Is(err, errPendingRetain) {
+	if errors.Is(err, errPendingRetain) || errors.Is(err, errDocumentOwnership) {
 		writeError(w, http.StatusConflict, "conflict", err.Error())
 		return
 	}
@@ -152,9 +250,13 @@ func (s *Server) documentCleanupError(w http.ResponseWriter, deleted int, err er
 }
 
 func (s *Server) credentialTags(w http.ResponseWriter, r *http.Request) {
+	kind, valid := destinationQuery(w, r)
+	if !valid {
+		return
+	}
 	bankID := strings.TrimSpace(r.URL.Query().Get("bankId"))
 	if bankID == "" {
-		writeValidation(w, "Select a memory bank", map[string]string{"bankId": "Required"})
+		writeValidation(w, "Select a bank", map[string]string{"bankId": "Required"})
 		return
 	}
 	cred, err := s.Creds.Load(r.Context(), r.PathValue("id"))
@@ -172,7 +274,7 @@ func (s *Server) credentialTags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit, offset := pageParams(r)
-	page, err := client.Tags(r.Context(), bankID, r.URL.Query().Get("q"), limit, offset)
+	page, err := client.ForBankType(kind).Tags(r.Context(), bankID, r.URL.Query().Get("q"), limit, offset)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "upstream", "Could not load tags from Hindsight")
 		return

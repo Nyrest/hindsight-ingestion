@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Nyrest/hindsight-ingestion/internal/models"
 )
 
 func TestDocumentCleanupLiveProgressAndRetry(t *testing.T) {
@@ -47,6 +49,11 @@ func TestDocumentCleanupLiveProgressAndRetry(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	id := makeTask(t, e, upstream.URL, "filesystem")
+	for _, docID := range []string{"doc0", "doc1"} {
+		if err := e.db.Create(&models.TaskItem{TaskID: id, SourceItemID: docID, DestinationDocumentID: docID, DestinationPresent: true}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	path := "/api/tasks/" + id + "/documents"
 	readProgress := func() map[string]any {
 		t.Helper()

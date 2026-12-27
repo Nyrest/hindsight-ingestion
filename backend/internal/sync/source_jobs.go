@@ -250,7 +250,7 @@ func (r *runner) awaitSharedOperations() error {
 			return nil
 		}
 		for _, operation := range operations {
-			status, err := r.dest.GetOperation(r.ctx, r.task.DestinationBankID, operation.RemoteOperationID)
+			status, err := CheckOperation(r.ctx, r.dest, r.task.DestinationBankID, operation)
 			if err != nil {
 				return err
 			}

@@ -69,7 +69,7 @@ clears it.
   "incrementalSyncEnabled": true,
   "fullReconcileIntervalHours": 24,
   "maxFileSizeMB": 100,
-  "filePolicy": { "plainText": true, "documents": true, "images": false, "audios": false },
+  "filePolicy": { "plainText": true, "documents": true, "images": false, "audios": false, "videos": false },
   "oauthRedirectUri": ""   // read-only; empty means use the current browser origin + /api/oauth/callback
 }
 ```
@@ -295,13 +295,16 @@ Task {
   },
   "destinationCredentialId": "…",
   "destinationBankId": "personal",
+  "destinationType": "memory",      // memory (default) | knowledge
+  "knowledgeStrategy": "",          // optional server-side knowledge ingestion strategy
+  "maxDeletePercent": 0,            // 0 disables the guard, 1–100 limits cleanup on complete scans
   "retainStrategy": "",            // empty → bank default
   "customTags": ["team:alpha"],
   "customMetadata": { "project": "x" },   // keys starting with "_ingestion_" are rejected
   "observationScopeMode": "global", // global | override
   "observationScope": { "rule": "combined", "scopes": [] },
   "filePolicyMode": "global",      // global | override
-  "filePolicy": { "plainText": true, "documents": true, "images": false, "audios": false },
+  "filePolicy": { "plainText": true, "documents": true, "images": false, "audios": false, "videos": false },
   "cronExpression": "*/15 * * * *",
   "configRevision": 3,
   "policyRevision": 1,
@@ -317,16 +320,22 @@ Task {
 }
 ```
 
+Hindsight credential browse and tag requests accept `?destinationType=knowledge` for knowledge banks. Omitting the parameter selects memory banks. The credential test may include `features.knowledgeBanks`, `features.fileUploadAPI` and `features.bankConfigAPI`. A null capability means the server did not report it.
+
+Knowledge tasks use plain text and standalone files. Leave `retainStrategy` empty, disable inline attachments, inherit the observation scope and omit custom metadata. Both destination types support tags. The prefix `ingestion_task:` is reserved. `filePolicy.videos` defaults to false and applies only to knowledge banks. Once locked, the destination type, bank and connection cannot change.
+
 - `GET /api/tasks` → `Task[]`
 - `POST /api/tasks` → `201 Task`
 - `GET /api/tasks/:id` → `Task`
 - `PATCH /api/tasks/:id` (partial; same fields) → `Task`. Changing destination after `destinationLocked` → `422`.
 - `DELETE /api/tasks/:id?deleteDocuments=false` → `204`. By default removes only the local task and history. When `deleteDocuments=true`, completes document cleanup first and keeps the task on partial failure.
-- `DELETE /api/tasks/:id/documents` → `{ deletedCount }`. Pauses the task, removes its schedule and deletes remote documents and associated memories with the strict `ingestion_task:<id>` tag in the task's destination bank. Source content is unaffected. It collects all pages before deletion, treats 404 as already deleted and records each confirmed deletion in the ledger. Cleanup resets the cursor and requires a full scan for future re-import. Failure returns `502`, retains progress and leaves the task paused for retry. Runs, edits, deletion and other cleanup cannot overlap; unfinished remote retain operations return `409`. Untagged/unmatched documents are never included based on the local ledger.
+- `DELETE /api/tasks/:id/documents` → `{ deletedCount }`. Pauses the task and resets its cursor. Cleanup verifies the strict `ingestion_task:<id>` tag and checks the local ledger or protected source metadata before deleting documents. Conflicting ownership or unfinished writes return `409`. Large eligible memory groups use an exact ID selection, task and run metadata, a count preview and a completion check. Knowledge banks use per-document deletion. Shared crawl tasks retain documents still referenced by another task. Source content is unaffected.
+- `maxDeletePercent` applies to automatic cleanup following complete inventories. Individual changes in incremental feeds and explicit task cleanup are separate. A blocked run preserves the cursor and reports the count and threshold in its error message.
 - `POST /api/tasks/:id/run` → `202 { "runId": "…" }`, `409` if already running
   Stale active run rows without a live execution are marked `interrupted` before starting a new run.
-- `POST /api/tasks/:id/full-reconcile` → same as run, forces a full inventory scan
-- `POST /api/tasks/:id/full-reingest` → same as run, re-retains every matching item
+- `POST /api/tasks/:id/full-reconcile` → same as run, scans all source items and checks the remote task inventory for missing documents on non-shared tasks
+- `POST /api/tasks/:id/full-reingest` → same as run, resubmits every matching item
+- `POST /api/tasks/:id/reprocess` → same as run, requests fresh extraction from confirmed documents using stored text and retain parameters, without scanning the source. Only available for non-shared memory tasks.
 - `POST /api/tasks/:id/cancel` → `202` cancels the active run (`409` if not running)
 - `GET /api/tasks/:id/runs?limit=50&offset=0` → `{ "items": Run[], "total": 10 }`
 - `POST /api/tasks/validate-cron` body `{ "cronExpression": "…" }` →
@@ -342,7 +351,7 @@ Run {
   "taskName": "…",
   "triggerType": "scheduled",      // scheduled | manual
   "status": "succeeded",           // pending | running | waiting_operations | succeeded | failed | interrupted | cancelled
-  "syncMode": "incremental",       // incremental | full | reingest
+  "syncMode": "incremental",       // incremental | full | reingest | reprocess
   "scheduledFor": null,
   "startedAt": "…",
   "finishedAt": "…",
@@ -354,7 +363,8 @@ Run {
 
 - `GET /api/runs?limit=50&offset=0&status=failed&taskId=…` → `{ "items": Run[], "total": 10 }`
 - `GET /api/runs/:id` → `Run & { "cursorBefore": "…", "cursorAfter": "…", "operations": Operation[], "log": LogLine[] }`
-  - `Operation { id, remoteOperationId, type, status, retryCount, createdAt, updatedAt }`
+  - `Operation { id, remoteOperationId, type, status, retryCount, clientRetries, createdAt, updatedAt }`
+  - `retryCount` reflects the worker's retry counter. `clientRetries` counts retries requested by the sync service and stays independent of worker counter resets.
   - `LogLine { time, level, message }` (most recent 500)
 
 ## Dashboard

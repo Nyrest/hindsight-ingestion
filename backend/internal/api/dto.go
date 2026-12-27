@@ -15,8 +15,14 @@ type connectorsDTO struct {
 }
 
 type testDTO struct {
-	OK      bool   `json:"ok"`
-	Message string `json:"message"`
+	OK       bool                  `json:"ok"`
+	Message  string                `json:"message"`
+	Features *hindsightFeaturesDTO `json:"features,omitempty"`
+}
+type hindsightFeaturesDTO struct {
+	KnowledgeBanks *bool `json:"knowledgeBanks"`
+	FileUploadAPI  *bool `json:"fileUploadAPI"`
+	BankConfigAPI  *bool `json:"bankConfigAPI"`
 }
 type oauthStartDTO struct {
 	AuthURL string `json:"authUrl"`

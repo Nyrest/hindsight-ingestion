@@ -26,6 +26,14 @@ var bankLocks = struct {
 	entries map[string]*bankLock
 }{entries: map[string]*bankLock{}}
 
+// BankTargetKey keeps existing memory references stable across upgrades.
+func BankTargetKey(cred connectors.Credential, kind, bankID string) (string, error) {
+	if kind == "knowledge" {
+		bankID = "knowledge\x00" + bankID
+	}
+	return TargetKey(cred, bankID)
+}
+
 func TargetKey(cred connectors.Credential, bankID string) (string, error) {
 	endpoint, err := httpx.NormalizeURL(cred.String("baseUrl"))
 	if err != nil {

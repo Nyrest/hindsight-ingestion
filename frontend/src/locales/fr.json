@@ -9,7 +9,7 @@
   },
   "app": {
     "name": "Hindsight Ingestion",
-    "tagline": "Synchroniser vos sources avec la mémoire Hindsight",
+    "tagline": "Synchroniser des sources vers Hindsight",
     "version": "v{{version}}",
     "authDisabled": "Authentification désactivée"
   },
@@ -314,7 +314,8 @@
       "globalHelp": "Utiliser les types de fichiers configurés dans les paramètres.",
       "override": "Personnalisé",
       "overrideHelp": "Définir les types de fichiers pour cette tâche uniquement."
-    }
+    },
+    "videos": "Vidéos (bases de connaissances)"
   },
   "source": {
     "type": "Type de source",
@@ -324,6 +325,18 @@
     "anonymous": "Anonyme (dépôt public)"
   },
   "destination": {
+    "type": "Type de banque",
+    "knowledge": "Banque de connaissances",
+    "knowledgeBanks": "Banques de connaissances",
+    "browseKnowledge": "Sélectionner une banque de connaissances",
+    "knowledgeHelp": "Recherchez des passages originaux, des pages et des médias. Liez cette banque à une banque de mémoire pour l’utiliser dans Reflect. Les pièces jointes intégrées et les métadonnées de mémoire sont exclues.",
+    "memoryHelp": "Extrayez des faits à partir de notes et d’événements pour Recall et Reflect.",
+    "knowledgeStrategy": "Stratégie d’ingestion",
+    "strategyHelp": "Saisissez une stratégie configurée sur le serveur, ou laissez vide pour utiliser celle par défaut.",
+    "deleteLimit": "Limite de suppression (%)",
+    "deleteLimitHelp": "Mettre en pause le nettoyage si une analyse complète devait supprimer plus de cette proportion de documents précédemment synchronisés. Définir sur 0 pour désactiver.",
+    "percentRange": "Saisissez un nombre entier de 0 à 100.",
+    "reservedTag": "Les étiquettes commençant par ingestion_task: sont réservées.",
     "credential": "Identifiant Hindsight",
     "bank": "Espace mémoire",
     "bankPlaceholder": "ID de la banque",
@@ -382,7 +395,7 @@
   },
   "tasks": {
     "title": "Tâches",
-    "description": "Chaque tâche synchronise une source avec une banque de mémoire Hindsight, manuellement ou selon une planification.",
+    "description": "Chaque tâche synchronise une source vers une banque de mémoire ou une banque de connaissances, manuellement ou selon un calendrier.",
     "new": "Nouvelle tâche",
     "neverRun": "Jamais exécutée",
     "reconcileRequired": "Synchronisation complète en attente",
@@ -413,7 +426,8 @@
       "disable": "Désactiver",
       "viewRuns": "Voir les exécutions",
       "dryRun": "Exécution à blanc (Dry-run)",
-      "deleteDocuments": "Supprimer les documents"
+      "deleteDocuments": "Supprimer les documents",
+      "reprocess": "Réextraire les mémoires"
     },
     "empty": {
       "title": "Aucune tâche pour l'instant",
@@ -433,7 +447,10 @@
         "success": "Nouvelle importation de tout le contenu lancée"
       },
       "alreadyRunning": "La tâche est déjà en cours d'exécution",
-      "failed": "Impossible de démarrer l'exécution"
+      "failed": "Impossible de démarrer l'exécution",
+      "reprocess": {
+        "success": "Extraction des mémoires démarrée"
+      }
     },
     "cancel": {
       "success": "Annulation demandée",
@@ -452,7 +469,7 @@
       "title": "Supprimer « {{name}} » ?",
       "description": "Supprime la tâche, son historique d’exécution et son état de synchronisation. Par défaut, les documents dans Hindsight sont conservés.",
       "alsoDeleteDocuments": "Supprimer aussi les documents dans Hindsight",
-      "documentsHelp": "Si cette option est cochée, les documents portant l’étiquette de cette tâche et les souvenirs associés seront aussi supprimés de Hindsight."
+      "documentsHelp": "Supprimer également de Hindsight les documents appartenant à cette tâche, y compris les mémoires ou passages associés."
     },
     "reingest": {
       "title": "Importer à nouveau tout le contenu de « {{name}} » ?",
@@ -470,11 +487,15 @@
         "unavailable": "La progression est temporairement indisponible. La suppression se poursuit."
       },
       "title": "Supprimer les documents de « {{name}} » ?",
-      "description": "Supprime de Hindsight les documents portant l’étiquette de cette tâche et les souvenirs associés. La tâche sera mise en pause. Le contenu source ne sera pas modifié.",
+      "description": "Mettre la tâche en pause et supprimer de Hindsight ses documents ainsi que les mémoires ou passages associés. La source reste inchangée.",
       "failed": "Impossible de supprimer les documents",
       "success_one": "{{count}} document supprimé",
       "success_other": "{{count}} documents supprimés",
       "success": "{{count}} documents supprimés"
+    },
+    "reprocess": {
+      "title": "Réextraire les mémoires pour « {{name}} » ?",
+      "description": "Hindsight va de nouveau extraire des faits depuis le texte enregistré du document en utilisant les paramètres de rétention stockés. Cela peut entraîner des coûts de modèle. La source et le curseur de synchronisation restent inchangés."
     }
   },
   "taskEditor": {
@@ -500,7 +521,7 @@
       "sourceTypeLocked": "Le type de source ne peut pas être modifié après la création. Créez une nouvelle tâche pour changer de type de source.",
       "filtersReconcile": "Modifier les filtres déclenche une réconciliation complète ; les éléments qui ne correspondent plus seront retirés de Hindsight.",
       "filesReconcile": "Modifier les types de fichiers déclenche une réconciliation complète ; les fichiers exclus seront retirés de Hindsight.",
-      "policyRevision": "Modifier la stratégie, les tags ou les métadonnées renverra tous les éléments correspondants lors de la prochaine exécution."
+      "policyRevision": "La prochaine exécution vérifie tous les éléments correspondants pour détecter les modifications d’étiquettes ou de paramètres de traitement."
     },
     "sections": {
       "general": {
@@ -517,7 +538,7 @@
       },
       "destination": {
         "title": "Destination",
-        "description": "La espace mémoire Hindsight qui reçoit le contenu."
+        "description": "La banque Hindsight qui reçoit le contenu."
       },
       "retain": {
         "title": "Stratégie de traitement",
@@ -581,7 +602,8 @@
     "mode": {
       "incremental": "Incrémentiel",
       "full": "Complète",
-      "reingest": "Nouvelle importation complète"
+      "reingest": "Nouvelle importation complète",
+      "reprocess": "Réextraire les mémoires"
     },
     "counters": {
       "discoveredCount": "Analysés",

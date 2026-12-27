@@ -48,6 +48,34 @@ func (r *runner) reconcileDeletions(complete bool) error {
 			}
 			last = gone[len(gone)-1].SourceItemID
 		}
+		count, err := r.work.count("delete")
+		if err != nil {
+			return err
+		}
+		// A shared reference release removes no remote document. Only
+		// inspect the references if they could change the guard result.
+		if r.sharedDocs != nil && r.deletionGuard(count) != nil {
+			err := r.work.each("delete", func(_ string, data []byte) error {
+				var row models.TaskItem
+				if err := json.Unmarshal(data, &row); err != nil {
+					return err
+				}
+				other, err := r.sharedDocs.OtherReferences(r.ctx, row)
+				if err != nil {
+					return err
+				}
+				if other {
+					count--
+				}
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+		}
+		if err := r.deletionGuard(count); err != nil {
+			return err
+		}
 		if err := r.e.DB.WithContext(r.ctx).Where("task_id = ? AND last_seen_generation < ? AND destination_present = ?", r.task.ID, r.gen, false).Delete(&models.TaskItem{}).Error; err != nil {
 			return err
 		}
@@ -137,21 +165,12 @@ func (r *runner) upsertRows(rows []models.TaskItem) error {
 	return r.work.ledgerRows(rows)
 }
 
-func (r *runner) recordRetainIntent(batch []retainJob) error {
-	if r.task.SourceType != "webcal" && r.task.SourceType != "caldav" && r.task.SourceType != "email" && r.task.SourceType != "steam" && r.task.SourceType != "google_people" {
-		return nil
+func (r *runner) deletionGuard(count int) error {
+	limit := r.task.MaxDeletePercent
+	if limit > 0 && r.priorPresent > 0 && count*100 > r.priorPresent*limit {
+		return fmt.Errorf("deletion paused: %d of %d documents exceed the %d%% limit; review the source and filters before changing the limit", count, r.priorPresent, limit)
 	}
-	rows := make([]models.TaskItem, 0, len(batch))
-	for index := range batch {
-		// Unconfirmed writes must remain retryable after an interrupted run.
-		batch[index].row.LastError = "Hindsight retain has not been confirmed"
-		row := batch[index].row
-		if r.task.SourceType == "caldav" || r.task.SourceType == "email" || r.task.SourceType == "steam" || r.task.SourceType == "google_people" {
-			row.DestinationPresent = true
-		}
-		rows = append(rows, row)
-	}
-	return r.upsertRows(rows)
+	return nil
 }
 
 func (r *runner) hasFailedItems() bool { return r.priorFailures }
@@ -174,6 +193,9 @@ func (r *runner) loadLedger() error {
 			return err
 		}
 		for _, row := range batch {
+			if row.DestinationPresent {
+				r.priorPresent++
+			}
 			if row.LastError != "" {
 				r.priorFailures = true
 			}

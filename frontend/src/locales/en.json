@@ -9,7 +9,7 @@
   },
   "app": {
     "name": "Hindsight Ingestion",
-    "tagline": "Sync sources into memory",
+    "tagline": "Sync sources to Hindsight",
     "version": "v{{version}}",
     "authDisabled": "Auth disabled"
   },
@@ -519,7 +519,8 @@
       "globalHelp": "Use the file types configured in Settings.",
       "override": "Override",
       "overrideHelp": "Choose file types for this task only."
-    }
+    },
+    "videos": "Video (knowledge banks)"
   },
   "source": {
     "type": "Source type",
@@ -529,6 +530,18 @@
     "anonymous": "Anonymous (public repository)"
   },
   "destination": {
+    "type": "Bank type",
+    "knowledge": "Knowledge bank",
+    "knowledgeBanks": "Knowledge banks",
+    "browseKnowledge": "Select a knowledge bank",
+    "knowledgeHelp": "Search original passages, pages and media. Link this bank to a memory bank to use it in Reflect. Inline attachments and memory metadata are excluded.",
+    "memoryHelp": "Extract facts from notes and events for Recall and Reflect.",
+    "knowledgeStrategy": "Ingestion strategy",
+    "strategyHelp": "Enter a strategy configured on the server, or leave blank to use its default.",
+    "deleteLimit": "Deletion limit (%)",
+    "deleteLimitHelp": "Pause cleanup if a complete scan would remove more than this share of previously synced documents. Set to 0 to disable.",
+    "percentRange": "Enter a whole number from 0 to 100.",
+    "reservedTag": "Tags starting with ingestion_task: are reserved.",
     "credential": "Hindsight credential",
     "bank": "Memory bank",
     "bankPlaceholder": "bank-id",
@@ -587,7 +600,7 @@
   },
   "tasks": {
     "title": "Tasks",
-    "description": "Each task syncs one source into one Hindsight memory bank, manually or on a schedule.",
+    "description": "Each task syncs one source to a memory bank or a knowledge bank, manually or on a schedule.",
     "new": "New task",
     "neverRun": "Never run",
     "reconcileRequired": "Full reconcile pending",
@@ -613,6 +626,7 @@
       "runNow": "Run now",
       "fullReconcile": "Full reconcile",
       "fullReingest": "Full re-ingest",
+      "reprocess": "Re-extract memories",
       "cancel": "Cancel run",
       "enable": "Enable",
       "disable": "Disable",
@@ -637,6 +651,9 @@
       "fullReingest": {
         "success": "Full re-ingest started"
       },
+      "reprocess": {
+        "success": "Memory extraction started"
+      },
       "alreadyRunning": "Task is already running",
       "failed": "Could not start run"
     },
@@ -657,7 +674,11 @@
       "title": "Delete “{{name}}”?",
       "description": "Delete this task and its run history. Source content will not be affected.",
       "alsoDeleteDocuments": "Also delete documents in Hindsight",
-      "documentsHelp": "When selected, documents tagged for this task and their associated memories will also be deleted from Hindsight."
+      "documentsHelp": "Also remove the documents owned by this task from Hindsight, including related memories or passages."
+    },
+    "reprocess": {
+      "title": "Re-extract memories for “{{name}}”?",
+      "description": "Hindsight will extract facts again from its saved document text using the stored retain parameters. This can incur model costs. The source and sync cursor stay unchanged."
     },
     "reingest": {
       "title": "Re-ingest everything for “{{name}}”?",
@@ -675,7 +696,7 @@
         "unavailable": "Progress is temporarily unavailable. Deletion is still running."
       },
       "title": "Delete documents for “{{name}}”?",
-      "description": "Delete documents tagged for this task and their associated memories from Hindsight. The task will be paused. Source content will not be affected.",
+      "description": "Pause the task and delete its documents and related memories or passages from Hindsight. The source stays unchanged.",
       "failed": "Could not delete documents",
       "success_one": "Deleted {{count}} document",
       "success_other": "Deleted {{count}} documents",
@@ -705,7 +726,7 @@
       "sourceTypeLocked": "The source type cannot be changed after creation. Create a new task to use a different source.",
       "filtersReconcile": "Changing filters marks the task for full reconciliation; items that no longer match are removed from Hindsight.",
       "filesReconcile": "Changing file types triggers full reconciliation; excluded files are removed from Hindsight.",
-      "policyRevision": "Changing the processing strategy, tags or metadata sends all matching items to Hindsight again on the next run."
+      "policyRevision": "The next run checks all matching items for changes to tags or processing settings."
     },
     "sections": {
       "general": {
@@ -722,7 +743,7 @@
       },
       "destination": {
         "title": "Destination",
-        "description": "The Hindsight memory bank that receives content."
+        "description": "The Hindsight bank that receives the content."
       },
       "retain": {
         "title": "Retain strategy",
@@ -786,7 +807,8 @@
     "mode": {
       "incremental": "Incremental",
       "full": "Full",
-      "reingest": "Re-ingest"
+      "reingest": "Re-ingest",
+      "reprocess": "Re-extract memories"
     },
     "counters": {
       "discoveredCount": "Discovered",

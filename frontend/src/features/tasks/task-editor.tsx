@@ -19,7 +19,7 @@ import {
   Sparkles,
   Workflow,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
@@ -29,7 +29,7 @@ import { defaultObservationScope, sourceGroupTags } from "@/features/settings/co
 import { ChipsInput } from "@/components/chips-input";
 import { EmptyState } from "@/components/empty-state";
 import { FieldRow } from "@/components/field-row";
-import { DEFAULT_FILE_POLICY, FilePolicySwitches } from "@/components/file-policy-switches";
+import { DEFAULT_FILE_POLICY, FilePolicySwitches, MEMORY_FILE_GROUPS } from "@/components/file-policy-switches";
 import { KeyValueEditor } from "@/components/key-value-editor";
 import { mergeConfig, defaultConfig, normalizeConfig, validateConfig } from "@/components/schema-field";
 import { Segmented } from "@/components/segmented";
@@ -49,11 +49,11 @@ import { providerCopy } from "@/lib/provider-copy";
 import { formatRelative } from "@/lib/format";
 import { useNow } from "@/lib/hooks";
 import { qk } from "@/lib/query";
-import type { Task } from "@/lib/types";
+import type { DestinationType, Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useCancelTask, useCreateTask, useTaskRuns, useTriggerTask, useUpdateTask } from "./api";
 import { CredentialPicker } from "./credential-picker";
-import { BankPicker, RetainStrategyField } from "./destination-fields";
+import { BankPicker, bankTypeLabel, DestinationTypePicker, RetainStrategyField } from "./destination-fields";
 import { EditorSection, Hint } from "./editor-section";
 import { FilterBuilder } from "./filter-builder";
 import { validateFilterGroup } from "./filter-model";
@@ -63,10 +63,15 @@ import { SourceConfigFields, SourceTypePicker } from "./source-section";
 import {
   emptyTaskForm,
   formToInput,
+  isReservedTag,
   metadataRowErrors,
   sectionForField,
   taskFormSchema,
   taskToForm,
+  withDestinationCredential,
+  withDestinationType,
+  withSettledBank,
+  type DestinationTarget,
   type TaskFormValues,
 } from "./task-form-model";
 
@@ -89,6 +94,9 @@ const SECTIONS = [
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
+
+/** Sections whose options apply only to memory banks. */
+const MEMORY_SECTIONS: readonly SectionId[] = ["retain", "observations", "inline", "metadata"];
 
 function scrollToSection(id: string) {
   document.getElementById(`section-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -141,6 +149,8 @@ export function TaskEditor({ task }: { task?: Task }) {
   });
   const { control, register, watch, setValue, formState } = form;
   const errors = formState.errors;
+  /** Bank the current strategies belong to; lags behind the input while the user is typing. */
+  const settledBank = useRef(task?.destinationBankId ?? "");
 
   const [configErrors, setConfigErrors] = useState<Record<string, string>>({});
   const [ruleErrors, setRuleErrors] = useState<Record<string, string>>({});
@@ -161,10 +171,15 @@ export function TaskEditor({ task }: { task?: Task }) {
 
   const source = findSource(connectors.data, sourceType);
   const supportsFiles = !!source?.capabilities.supportsFiles;
-  const supportsInline = !!source?.capabilities.supportsInlineMultimodal;
+  const locked = !!task?.destinationLocked;
+  const formDestinationType = watch("destinationType");
+  // Once locked, the saved type wins over an unsaved change.
+  const destinationType: DestinationType = locked ? task!.destinationType : formDestinationType;
+  const knowledge = destinationType === "knowledge";
+  const supportsInline = !knowledge && !!source?.capabilities.supportsInlineMultimodal;
+  const fileGroups = !supportsFiles ? ["images" as const] : knowledge ? undefined : MEMORY_FILE_GROUPS;
   const effectiveInline = inlineMode === "override" ? inlineOverride : !!settings.data?.inlineMultimodalEnabled;
   const effectiveImages = filePolicyMode === "override" ? filePolicy.images : !!settings.data?.filePolicy.images;
-  const locked = !!task?.destinationLocked;
   const credList = credentials.data ?? [];
 
   // Fill defaults for fields of the selected source once the schema is available.
@@ -177,8 +192,8 @@ export function TaskEditor({ task }: { task?: Task }) {
   }, [source, setValue, form, editing]);
 
   const sectionIds = useMemo(
-    () => SECTIONS.filter((s) => (s.id !== "files" || supportsFiles || supportsInline) && (s.id !== "inline" || supportsInline) && (s.id !== "filters" || sourceType !== "sql")).map((s) => s.id),
-    [supportsFiles, supportsInline, sourceType],
+    () => SECTIONS.filter((s) => (!knowledge || !MEMORY_SECTIONS.includes(s.id)) && (s.id !== "files" || supportsFiles || supportsInline) && (s.id !== "inline" || supportsInline) && (s.id !== "filters" || sourceType !== "sql")).map((s) => s.id),
+    [supportsFiles, supportsInline, sourceType, knowledge],
   );
   const activeSection = useActiveSection(sectionIds);
 
@@ -201,6 +216,57 @@ export function TaskEditor({ task }: { task?: Task }) {
     setRuleErrors({});
   }
 
+  /** Writes only what changed, so untouched fields keep their value, errors and dirty state. */
+  function applyTarget(target: DestinationTarget) {
+    settledBank.current = target.destinationBankId;
+    for (const key of ["destinationType", "destinationCredentialId", "destinationBankId", "knowledgeStrategy", "retainStrategy"] as const) {
+      if (form.getValues(key) === target[key]) continue;
+      setValue(key, target[key], { shouldDirty: true });
+      form.clearErrors(key);
+    }
+  }
+
+  function changeDestinationCredential(credentialId: string) {
+    applyTarget(withDestinationCredential(form.getValues(), credentialId, task && taskToForm(task)));
+  }
+
+  /** Drops the strategy of the previous bank once the user is done choosing another one. */
+  function settleBank() {
+    if (!locked) applyTarget(withSettledBank(form.getValues(), settledBank.current, task && taskToForm(task)));
+  }
+
+  /** Banks and options differ per type: start clean, or from the saved task when switching back to its type. */
+  function changeDestinationType(type: DestinationType) {
+    const saved = task && taskToForm(task);
+    const base = saved?.destinationType === type ? saved : emptyTaskForm();
+    const dirty = { shouldDirty: true };
+    applyTarget(withDestinationType(form.getValues(), type, saved));
+    setValue("observationScopeMode", base.observationScopeMode, dirty);
+    setValue("observationScope", base.observationScope, dirty);
+    setValue("inlineMultimodalMode", base.inlineMultimodalMode, dirty);
+    setValue("inlineMultimodalEnabled", base.inlineMultimodalEnabled, dirty);
+    setValue("metadataRows", base.metadataRows, dirty);
+    if (type === "memory") setValue("filePolicy", { ...form.getValues("filePolicy"), videos: false }, dirty);
+    form.clearErrors([
+      "destinationType", "destinationBankId", "knowledgeStrategy", "retainStrategy", "observationScopeMode",
+      "observationScope", "inlineMultimodalMode", "inlineMultimodalEnabled", "metadataRows",
+    ]);
+  }
+
+  // A run can lock the destination while it is being edited: go back to the saved target.
+  useEffect(() => {
+    if (!locked || !task) return;
+    const saved = taskToForm(task);
+    const current = form.getValues();
+    const moved = current.destinationType !== saved.destinationType ||
+      current.destinationCredentialId !== saved.destinationCredentialId ||
+      current.destinationBankId.trim() !== saved.destinationBankId;
+    if (!moved) return;
+    if (current.destinationType !== saved.destinationType) changeDestinationType(saved.destinationType);
+    applyTarget(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the lock transition matters
+  }, [locked]);
+
   function focusFirstError(keys: string[]) {
     const order = sectionIds as readonly string[];
     const sections = keys.map(sectionForField).sort((a, b) => order.indexOf(a) - order.indexOf(b));
@@ -220,13 +286,14 @@ export function TaskEditor({ task }: { task?: Task }) {
       focusFirstError([...(Object.keys(cfgErrs).length ? ["sourceConfig"] : []), ...(Object.keys(rErrs).length ? ["sourceFilter"] : [])]);
       return;
     }
-    const input = formToInput(values, spec ? normalizeConfig(spec.fields, values.sourceConfig) : values.sourceConfig);
+    const input = formToInput({ ...values, destinationType }, spec ? normalizeConfig(spec.fields, values.sourceConfig) : values.sourceConfig);
     if (!spec?.capabilities.supportsAdvancedFilter) input.sourceFilter.mode = "simple";
 
     try {
       if (editing) {
         const body = { ...input } as Partial<typeof input>;
         if (locked) {
+          delete body.destinationType;
           delete body.destinationCredentialId;
           delete body.destinationBankId;
         }
@@ -295,7 +362,14 @@ export function TaskEditor({ task }: { task?: Task }) {
   const lastRun = runs.data?.items[0] ?? task?.lastRun ?? null;
 
   return (
-    <form onSubmit={form.handleSubmit(onValid, onInvalid)} noValidate>
+    <form
+      onSubmit={(e) => {
+        // Enter submits without blurring the bank input.
+        settleBank();
+        void form.handleSubmit(onValid, onInvalid)(e);
+      }}
+      noValidate
+    >
       {/* Header */}
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
@@ -540,19 +614,26 @@ export function TaskEditor({ task }: { task?: Task }) {
               <>
                 <Hint tone="locked">{t("destination.locked")}</Hint>
                 <div className="grid gap-4 sm:grid-cols-2">
+                  <FieldRow label={t("destination.type")} className="sm:col-span-2"
+                    help={t(knowledge ? "destination.knowledgeHelp" : "destination.memoryHelp")}>
+                    <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm">{t(bankTypeLabel(destinationType))}</div>
+                  </FieldRow>
                   <FieldRow label={t("destination.credential")}>
                     <div className="flex h-9 items-center gap-2 rounded-md border bg-muted/40 px-3 text-sm">
                       <TypeIcon type="hindsight" />
                       {credList.find((c) => c.id === destinationCredentialId)?.name ?? destinationCredentialId}
                     </div>
                   </FieldRow>
-                  <FieldRow label={t("destination.bank")}>
+                  <FieldRow label={t(bankTypeLabel(destinationType))}>
                     <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 font-mono text-xs">{destinationBankId}</div>
                   </FieldRow>
                 </div>
               </>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
+                <FieldRow label={t("destination.type")} className="sm:col-span-2" error={errText(errors.destinationType?.message)}>
+                  <DestinationTypePicker value={destinationType} onChange={changeDestinationType} />
+                </FieldRow>
                 <FieldRow label={t("destination.credential")} htmlFor="task-dest-cred" required error={errText(errors.destinationCredentialId?.message)}>
                   <Controller
                     control={control}
@@ -564,20 +645,23 @@ export function TaskEditor({ task }: { task?: Task }) {
                         types={["hindsight"]}
                         typeLabel={providerCopy(typeName(connectors.data, "hindsight"), t)}
                         value={field.value}
-                        onChange={field.onChange}
+                        onChange={changeDestinationCredential}
                         invalid={!!errors.destinationCredentialId}
                       />
                     )}
                   />
                 </FieldRow>
-                <FieldRow label={t("destination.bank")} htmlFor="task-dest-bank" required error={errText(errors.destinationBankId?.message)}>
+                <FieldRow label={t(bankTypeLabel(destinationType))} htmlFor="task-dest-bank" required error={errText(errors.destinationBankId?.message)}>
                   <Controller
                     control={control}
                     name="destinationBankId"
                     render={({ field }) => (
                       <BankPicker
+                        key={`${destinationType}:${destinationCredentialId}`}
                         id="task-dest-bank"
+                        onSettled={settleBank}
                         credentialId={destinationCredentialId}
+                        destinationType={destinationType}
                         value={field.value}
                         onChange={field.onChange}
                         invalid={!!errors.destinationBankId}
@@ -588,8 +672,23 @@ export function TaskEditor({ task }: { task?: Task }) {
                 {!editing && <Hint className="sm:col-span-2">{t("destination.lockNotice")}</Hint>}
               </div>
             )}
+            {knowledge && (
+              <>
+                {editing && <Hint>{t("taskEditor.hints.policyRevision")}</Hint>}
+                <FieldRow label={t("destination.knowledgeStrategy")} htmlFor="task-knowledge-strategy"
+                  help={t("destination.strategyHelp")} error={errText(errors.knowledgeStrategy?.message)}>
+                  <Input id="task-knowledge-strategy" spellCheck={false} aria-invalid={!!errors.knowledgeStrategy} {...register("knowledgeStrategy")} />
+                </FieldRow>
+              </>
+            )}
+            <FieldRow label={t("destination.deleteLimit")} htmlFor="task-delete-limit"
+              help={t("destination.deleteLimitHelp")} error={errText(errors.maxDeletePercent?.message)}>
+              <Input id="task-delete-limit" type="number" min={0} max={100} step={1} className="sm:max-w-40"
+                aria-invalid={!!errors.maxDeletePercent} {...register("maxDeletePercent", { valueAsNumber: true })} />
+            </FieldRow>
           </EditorSection>
 
+          {!knowledge && <>
           {/* Retain strategy */}
           <EditorSection id="retain" icon={Sparkles} title={t("taskEditor.sections.retain.title")}>
             {editing && <Hint>{t("taskEditor.hints.policyRevision")}</Hint>}
@@ -634,6 +733,7 @@ export function TaskEditor({ task }: { task?: Task }) {
                 error={errText(errors.observationScope?.scopes?.message ?? errors.observationScope?.message)} />
             )} />
           </EditorSection>
+          </>}
 
           {/* File types */}
           {(supportsFiles || supportsInline) && (
@@ -668,12 +768,12 @@ export function TaskEditor({ task }: { task?: Task }) {
                 name="filePolicy"
                 render={({ field }) =>
                   filePolicyMode === "override" ? (
-                    <FilePolicySwitches value={field.value} onChange={field.onChange} idPrefix="task-fp" groups={supportsFiles ? undefined : ["images"]} />
+                    <FilePolicySwitches value={field.value} onChange={field.onChange} idPrefix="task-fp" groups={fileGroups} />
                   ) : (
                     <div className="space-y-2">
                       <p className="text-xs text-muted-foreground">{t("filePolicy.globalPreview")}</p>
                       <FilePolicySwitches
-                        groups={supportsFiles ? undefined : ["images"]}
+                        groups={fileGroups}
                         value={settings.data?.filePolicy ?? DEFAULT_FILE_POLICY}
                         onChange={() => undefined}
                         disabled
@@ -714,14 +814,15 @@ export function TaskEditor({ task }: { task?: Task }) {
                 control={control}
                 name="customTags"
                 render={({ field }) => (
-                  <ChipsInput value={field.value} onChange={field.onChange} readOnlyChips={autoTags} placeholder={t("tags.placeholder")} />
+                  <ChipsInput value={field.value} onChange={field.onChange} readOnlyChips={autoTags} placeholder={t("tags.placeholder")}
+                    validate={(tag) => (isReservedTag(tag) ? t("destination.reservedTag") : null)} />
                 )}
               />
             </FieldRow>
           </EditorSection>
 
           {/* Metadata */}
-          <EditorSection id="metadata" icon={Braces} title={t("taskEditor.sections.metadata.title")}>
+          {!knowledge && <EditorSection id="metadata" icon={Braces} title={t("taskEditor.sections.metadata.title")}>
             <Controller
               control={control}
               name="metadataRows"
@@ -741,7 +842,7 @@ export function TaskEditor({ task }: { task?: Task }) {
               <p className="text-xs text-destructive">{errText(errors.metadataRows.message)}</p>
             )}
             <p className="text-xs text-muted-foreground">{t("metadata.reservedHint")}</p>
-          </EditorSection>
+          </EditorSection>}
 
           {/* Post-processing */}
           <EditorSection

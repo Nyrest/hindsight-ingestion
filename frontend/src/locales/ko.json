@@ -9,7 +9,7 @@
   },
   "app": {
     "name": "Hindsight Ingestion",
-    "tagline": "데이터 소스를 Hindsight 메모리 뱅크로 동기화",
+    "tagline": "소스를 Hindsight에 동기화",
     "version": "v{{version}}",
     "authDisabled": "인증 비활성화됨"
   },
@@ -314,7 +314,8 @@
       "globalHelp": "설정 페이지에 구성된 파일 형식을 사용합니다.",
       "override": "개별 설정",
       "overrideHelp": "이 작업에만 적용할 파일 형식을 선택합니다."
-    }
+    },
+    "videos": "동영상(지식 뱅크)"
   },
   "source": {
     "type": "소스 유형",
@@ -324,6 +325,18 @@
     "anonymous": "익명 접근(공개 저장소)"
   },
   "destination": {
+    "type": "뱅크 유형",
+    "knowledge": "지식 뱅크",
+    "knowledgeBanks": "지식 뱅크",
+    "browseKnowledge": "지식 뱅크 선택",
+    "knowledgeHelp": "원본 구절, 페이지 및 미디어를 검색합니다. Reflect에서 사용하려면 이 뱅크를 메모리 뱅크에 연결하세요. 인라인 첨부 파일과 메모리 메타데이터는 제외됩니다.",
+    "memoryHelp": "노트와 이벤트에서 Recall 및 Reflect용 사실을 추출합니다.",
+    "knowledgeStrategy": "수집 전략",
+    "strategyHelp": "서버에 구성된 전략을 입력하거나 비워 두어 기본값을 사용하세요.",
+    "deleteLimit": "삭제 한도 (%)",
+    "deleteLimitHelp": "전체 스캔에서 이전에 동기화된 문서 중 이 비율을 초과하여 삭제하려는 경우 정리를 일시 중지합니다. 0으로 설정하면 비활성화됩니다.",
+    "percentRange": "0에서 100 사이의 정수를 입력하세요.",
+    "reservedTag": "ingestion_task:로 시작하는 태그는 예약되어 있습니다.",
     "credential": "Hindsight 자격 증명",
     "bank": "메모리 뱅크",
     "bankPlaceholder": "메모리 뱅크 ID",
@@ -382,7 +395,7 @@
   },
   "tasks": {
     "title": "작업",
-    "description": "각 작업은 하나의 소스를 Hindsight 메모리 뱅크에 수동으로 또는 일정에 따라 동기화합니다.",
+    "description": "각 작업은 수동으로 또는 일정에 따라 하나의 소스를 메모리 뱅크나 지식 뱅크에 동기화합니다.",
     "new": "새 작업",
     "neverRun": "실행 이력 없음",
     "reconcileRequired": "전체 동기화 필요",
@@ -413,7 +426,8 @@
       "disable": "비활성화",
       "viewRuns": "실행 기록 보기",
       "dryRun": "드라이 런 (Dry-run)",
-      "deleteDocuments": "문서 삭제"
+      "deleteDocuments": "문서 삭제",
+      "reprocess": "메모리 다시 추출"
     },
     "empty": {
       "title": "아직 작업이 없습니다.",
@@ -433,7 +447,10 @@
         "success": "전체 콘텐츠를 다시 가져오기 시작했습니다."
       },
       "alreadyRunning": "작업이 이미 실행 중입니다.",
-      "failed": "실행을 시작할 수 없습니다."
+      "failed": "실행을 시작할 수 없습니다.",
+      "reprocess": {
+        "success": "메모리 추출이 시작되었습니다"
+      }
     },
     "cancel": {
       "success": "취소 요청됨",
@@ -452,7 +469,7 @@
       "title": "'{{name}}'를 삭제하시겠습니까?",
       "description": "작업, 실행 기록 및 동기화 상태를 삭제합니다. 기본적으로 Hindsight의 문서는 유지됩니다.",
       "alsoDeleteDocuments": "Hindsight의 문서도 삭제",
-      "documentsHelp": "선택하면 이 작업의 태그가 지정된 Hindsight 문서와 관련 기억도 삭제됩니다."
+      "documentsHelp": "관련 메모리나 구절을 포함하여 이 작업이 소유한 문서도 Hindsight에서 제거합니다."
     },
     "reingest": {
       "title": "“{{name}}”의 전체 콘텐츠를 다시 가져올까요?",
@@ -470,11 +487,15 @@
         "unavailable": "일시적으로 진행 상황을 확인할 수 없습니다. 삭제는 계속 진행 중입니다."
       },
       "title": "“{{name}}”의 문서를 삭제할까요?",
-      "description": "이 작업의 태그가 지정된 Hindsight 문서와 관련 기억을 삭제하고 작업을 일시 중지합니다. 원본 콘텐츠에는 영향을 주지 않습니다.",
+      "description": "작업을 일시 중지하고 해당 문서와 관련 메모리 또는 구절을 Hindsight에서 삭제합니다. 소스는 변경되지 않습니다.",
       "success": "문서 {{count}}개를 삭제했습니다",
       "failed": "문서를 삭제할 수 없습니다",
       "success_one": "문서 {{count}}개를 삭제했습니다",
       "success_other": "문서 {{count}}개를 삭제했습니다"
+    },
+    "reprocess": {
+      "title": "“{{name}}”의 메모리를 다시 추출하시겠습니까?",
+      "description": "Hindsight가 저장된 보존 매개변수를 사용하여 저장된 문서 텍스트에서 사실을 다시 추출합니다. 모델 비용이 발생할 수 있습니다. 소스와 동기화 커서는 변경되지 않습니다."
     }
   },
   "taskEditor": {
@@ -500,7 +521,7 @@
       "sourceTypeLocked": "생성 후에는 데이터 소스 유형을 변경할 수 없습니다. 다른 유형을 사용하려면 새 작업을 생성하세요.",
       "filtersReconcile": "필터를 변경하면 전체 정합성 맞춤이 대기열에 추가되며 더 이상 일치하지 않는 항목은 Hindsight에서 삭제됩니다.",
       "filesReconcile": "파일 형식을 변경하면 전체 정합성 맞춤이 트리거되며 제외된 파일은 Hindsight에서 삭제됩니다.",
-      "policyRevision": "보존 전략, 태그 또는 메타데이터를 변경하면 다음 실행 시 모든 일치 항목이 다시 동기화됩니다."
+      "policyRevision": "다음 실행에서 일치하는 모든 항목의 태그 또는 처리 설정 변경 사항을 확인합니다."
     },
     "sections": {
       "general": {
@@ -517,7 +538,7 @@
       },
       "destination": {
         "title": "대상",
-        "description": "콘텐츠를 받는 Hindsight 메모리 뱅크."
+        "description": "콘텐츠를 수신하는 Hindsight 뱅크입니다."
       },
       "retain": {
         "title": "콘텐츠 처리 전략",
@@ -581,7 +602,8 @@
     "mode": {
       "incremental": "증분",
       "full": "전체",
-      "reingest": "전체 다시 가져오기"
+      "reingest": "전체 다시 가져오기",
+      "reprocess": "메모리 다시 추출"
     },
     "counters": {
       "discoveredCount": "스캔됨",

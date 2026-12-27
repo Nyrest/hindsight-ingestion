@@ -64,10 +64,7 @@ func (c *Connector) Info() connectors.SourceInfo {
 			{Key: "name", Label: "File name", Type: connectors.FilterString, Operators: connectors.StringOps},
 			{Key: "path", Label: "Path", Type: connectors.FilterString, Operators: connectors.StringOps},
 			{Key: "extension", Label: "Extension", Type: connectors.FilterString, Operators: connectors.StringOps},
-			{Key: "fileType", Label: "File type", Type: connectors.FilterEnum, Operators: connectors.EnumOps, Options: []connectors.Option{
-				{Value: connectors.GroupPlainText, Label: "Plain text"}, {Value: connectors.GroupDocuments, Label: "Documents"},
-				{Value: connectors.GroupImages, Label: "Images"}, {Value: connectors.GroupAudios, Label: "Audios"},
-			}},
+			{Key: "fileType", Label: "File type", Type: connectors.FilterEnum, Operators: connectors.EnumOps, Options: connectors.FileTypeOptions()},
 			{Key: "size", Label: "Size (bytes)", Type: connectors.FilterNumber, Operators: connectors.NumberOps},
 			{Key: "modifiedAt", Label: "Modified", Type: connectors.FilterDatetime, Operators: connectors.DatetimeOps},
 		},

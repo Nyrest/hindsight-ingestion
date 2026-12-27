@@ -17,7 +17,7 @@ func (r *runner) fencePriorRetainOperations() error {
 	deadline := time.Now().Add(OperationWaitTimeout)
 	for _, op := range ops {
 		for {
-			status, err := r.dest.GetOperation(r.ctx, r.task.DestinationBankID, op.RemoteOperationID)
+			status, err := CheckOperation(r.ctx, r.dest, r.task.DestinationBankID, op)
 			if err != nil {
 				return fmt.Errorf("fence prior retain: %w", err)
 			}

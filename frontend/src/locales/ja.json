@@ -9,7 +9,7 @@
   },
   "app": {
     "name": "Hindsight Ingestion",
-    "tagline": "データソースを Hindsight のメモリバンクに同期",
+    "tagline": "ソースをHindsightに同期",
     "version": "v{{version}}",
     "authDisabled": "認証なし（無効化中）"
   },
@@ -314,7 +314,8 @@
       "globalHelp": "「設定」で指定されたファイル種別を使用します。",
       "override": "個別設定",
       "overrideHelp": "このタスク専用のファイル種別を指定します。"
-    }
+    },
+    "videos": "動画（ナレッジバンク）"
   },
   "source": {
     "type": "ソースの種類",
@@ -324,6 +325,18 @@
     "anonymous": "匿名アクセス（公開リポジトリ）"
   },
   "destination": {
+    "type": "バンクタイプ",
+    "knowledge": "ナレッジバンク",
+    "knowledgeBanks": "ナレッジバンク",
+    "browseKnowledge": "ナレッジバンクを選択",
+    "knowledgeHelp": "元の抜粋、ページ、メディアを検索します。Reflectで使用するには、このバンクをメモリバンクにリンクしてください。インライン添付ファイルとメモリメタデータは除外されます。",
+    "memoryHelp": "ノートやイベントからRecallおよびReflect用のファクトを抽出します。",
+    "knowledgeStrategy": "取り込み戦略",
+    "strategyHelp": "サーバーに設定された戦略を入力するか、空欄のままにしてデフォルトを使用します。",
+    "deleteLimit": "削除上限 (%)",
+    "deleteLimitHelp": "完全スキャンで以前同期したドキュメントのうちこの割合を超える件数が削除される場合、クリーンアップを一時停止します。0に設定すると無効になります。",
+    "percentRange": "0から100までの整数を入力してください。",
+    "reservedTag": "ingestion_task: で始まるタグは予約されています。",
     "credential": "Hindsight 認証情報",
     "bank": "メモリバンク",
     "bankPlaceholder": "メモリバンク ID",
@@ -382,7 +395,7 @@
   },
   "tasks": {
     "title": "タスク",
-    "description": "各タスクは、手動またはスケジュールに従って、1 つのソースを Hindsight のメモリバンクに同期します。",
+    "description": "各タスクは、手動またはスケジュールに従って、1つのソースをメモリバンクまたはナレッジバンクに同期します。",
     "new": "新しいタスク",
     "neverRun": "未実行",
     "reconcileRequired": "全件同期が必要です",
@@ -413,7 +426,8 @@
       "disable": "無効にする",
       "viewRuns": "実行履歴を見る",
       "dryRun": "ドライラン (Dry-run)",
-      "deleteDocuments": "ドキュメントを削除"
+      "deleteDocuments": "ドキュメントを削除",
+      "reprocess": "メモリを再抽出"
     },
     "empty": {
       "title": "まだタスクはありません",
@@ -433,7 +447,10 @@
         "success": "すべてのコンテンツの再取り込みを開始しました"
       },
       "alreadyRunning": "タスクはすでに実行中です",
-      "failed": "実行を開始できませんでした"
+      "failed": "実行を開始できませんでした",
+      "reprocess": {
+        "success": "メモリの抽出を開始しました"
+      }
     },
     "cancel": {
       "success": "キャンセルが要求されました",
@@ -452,7 +469,7 @@
       "title": "「{{name}}」を削除しますか？",
       "description": "タスクと実行履歴、同期状態を削除します。Hindsight のドキュメントは既定では削除しません。",
       "alsoDeleteDocuments": "Hindsight のドキュメントも削除する",
-      "documentsHelp": "選択すると、このタスクのタグが付いた Hindsight のドキュメントと関連する記憶も削除されます。"
+      "documentsHelp": "関連するメモリや抜粋を含め、このタスクが所有するドキュメントもHindsightから削除します。"
     },
     "reingest": {
       "title": "「{{name}}」のすべてを再取り込みしますか?",
@@ -470,11 +487,15 @@
         "unavailable": "進捗を一時的に取得できません。削除は続行中です。"
       },
       "title": "「{{name}}」のドキュメントを削除しますか？",
-      "description": "このタスクのタグが付いた Hindsight のドキュメントと関連する記憶を削除し、タスクを一時停止します。同期元のコンテンツには影響しません。",
+      "description": "タスクを一時停止し、そのドキュメントおよび関連するメモリや抜粋をHindsightから削除します。ソースは変更されません。",
       "success": "ドキュメント {{count}} 件を削除しました",
       "failed": "ドキュメントを削除できませんでした",
       "success_one": "ドキュメント {{count}} 件を削除しました",
       "success_other": "ドキュメント {{count}} 件を削除しました"
+    },
+    "reprocess": {
+      "title": "「{{name}}」のメモリを再抽出しますか？",
+      "description": "Hindsightは保存済みの保持パラメーターを使用して、保存されたドキュメントテキストからファクトを再抽出します。モデル利用料が発生する場合があります。ソースと同期カーソルは変更されません。"
     }
   },
   "taskEditor": {
@@ -500,7 +521,7 @@
       "sourceTypeLocked": "作成後にデータソースの種類を変更することはできません。別の種類を使用する場合は新規タスクを作成してください。",
       "filtersReconcile": "フィルターを変更するとフル整合が予約されます。条件に一致しなくなった項目は Hindsight から削除されます。",
       "filesReconcile": "ファイル種別を変更するとフル整合が予約されます。除外されたファイルは Hindsight から削除されます。",
-      "policyRevision": "保持ポリシー、タグ、メタデータを変更すると、次回の実行時にすべての一致項目が再同期されます。"
+      "policyRevision": "次回の実行時に、一致するすべての項目でタグや処理設定の変更を確認します。"
     },
     "sections": {
       "general": {
@@ -517,7 +538,7 @@
       },
       "destination": {
         "title": "送信先",
-        "description": "コンテンツの送信先となる Hindsight のメモリバンク。"
+        "description": "コンテンツを受け取るHindsightバンク。"
       },
       "retain": {
         "title": "コンテンツの処理方法",
@@ -581,7 +602,8 @@
     "mode": {
       "incremental": "増分",
       "full": "全件",
-      "reingest": "全件再取り込み"
+      "reingest": "全件再取り込み",
+      "reprocess": "メモリを再抽出"
     },
     "counters": {
       "discoveredCount": "スキャン済み",

@@ -60,7 +60,7 @@ func (e *Engine) DryRunWithOptions(ctx context.Context, taskID string, opts RunO
 		if err != nil {
 			return result, err
 		}
-		key, err := shared.TargetKey(cred, r.task.DestinationBankID)
+		key, err := shared.BankTargetKey(cred, r.task.DestinationType, r.task.DestinationBankID)
 		if err != nil {
 			return result, err
 		}
@@ -192,6 +192,11 @@ func (e *Engine) DryRunWithOptions(ctx context.Context, taskID string, opts RunO
 		return result, err
 	}
 	result.Truncated = total > len(result.Items)
+	if result.Complete {
+		if guard := r.deletionGuard(result.DeletedCount); guard != nil {
+			result.Error = guard.Error()
+		}
+	}
 
 	return result, nil
 }
@@ -230,7 +235,7 @@ func (r *runner) previewItem(item connectors.SourceItem) DryRunItem {
 	}
 	if row.DestinationPresent &&
 		row.DestinationDocumentID == documentID &&
-		!((r.task.SourceType == "webcal" || r.task.SourceType == "caldav" || r.task.SourceType == "email" || r.task.SourceType == "steam" || r.task.SourceType == "google_people") && row.LastError != "") &&
+		row.LastError == "" &&
 		row.SyncedFingerprint == r.itemFingerprint(item, tags, md) && !(r.includesImages() && row.NeedsImageRetry) {
 		preview.Action = "unchanged"
 		return preview
@@ -321,8 +326,9 @@ func (r *runner) previewSharedOperations() error {
 	if err != nil {
 		return err
 	}
+	destination = selectDestination(destination, r.task.DestinationType)
 	for _, operation := range operations {
-		status, err := destination.GetOperation(r.ctx, r.task.DestinationBankID, operation.RemoteOperationID)
+		status, err := CheckOperation(r.ctx, destination, r.task.DestinationBankID, operation)
 		if err != nil {
 			return err
 		}

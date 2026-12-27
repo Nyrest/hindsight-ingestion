@@ -32,7 +32,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api";
 import { useDebounced } from "@/lib/hooks";
-import type { Breadcrumb, BrowseItem } from "@/lib/types";
+import type { Breadcrumb, BrowseItem, DestinationType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useInfiniteBrowse } from "./api";
 
@@ -71,6 +71,7 @@ export function BrowseDialog({
   credentialId,
   kind = "",
   config,
+  destinationType,
   title,
   onSelect,
   multiple = false,
@@ -82,6 +83,8 @@ export function BrowseDialog({
   credentialId: string;
   kind?: string;
   config?: Record<string, unknown>;
+  /** Bank type to list; only meaningful for Hindsight credentials. */
+  destinationType?: DestinationType;
   title?: string;
   onSelect: (item: BrowseSelection) => void;
   multiple?: boolean;
@@ -109,7 +112,7 @@ export function BrowseDialog({
     }
   }, [open, credentialId]);
 
-  const listing = useInfiniteBrowse(credentialId, { parentId, kind, config }, open);
+  const listing = useInfiniteBrowse(credentialId, { parentId, kind, config }, open, destinationType);
   const supportsSearch = listing.data?.supportsSearch ?? false;
   const searchLabel = kind === "page" && supportsSearch ? "notion.searchPages" : supportsSearch ? "browse.searchSources" : "browse.searchList";
   const searchHelp = kind === "page" && supportsSearch ? "notion.searchPagesHelp" : supportsSearch ? "browse.searchSourcesHelp" : "browse.searchListHelp";
@@ -117,6 +120,10 @@ export function BrowseDialog({
     credentialId,
     { parentId, kind, config, query: debouncedQuery },
     open && supportsSearch && !!query && !!debouncedQuery,
+    destinationType,
+  );
+  const rootLabel = (name: string) => t(
+    name === "Banks" && destinationType === "knowledge" ? "destination.knowledgeBanks" : ROOT_BREADCRUMB_KEYS[name] ?? "browse.root",
   );
   const q = supportsSearch && query ? searchResults : listing;
   const searchPending = supportsSearch && query !== debouncedQuery;
@@ -196,7 +203,7 @@ export function BrowseDialog({
                       last ? "font-medium" : "text-muted-foreground hover:bg-accent hover:text-foreground",
                     )}
                   >
-                    {i === 0 ? t(ROOT_BREADCRUMB_KEYS[c.name] ?? "browse.root") : c.name || t("browse.root")}
+                    {i === 0 ? rootLabel(c.name) : c.name || t("browse.root")}
                   </button>
                 </span>
               );

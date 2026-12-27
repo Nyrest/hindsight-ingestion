@@ -8,7 +8,7 @@
   <img src="https://ghcr-badge.egpl.dev/Nyrest/hindsight-ingestion/size" alt="Image size"> 
 </p>
 
-Sync **Notion, SiYuan, DeepWiki, S3, WebDAV, WebCAL, CalDAV, Email (IMAP), Steam, Google People, Google Drive, OneDrive and local files** into [Hindsight](https://github.com/vectorize-io/hindsight) memory banks. Self-host with Docker and manage everything from the WebUI.
+Sync **Notion, SiYuan, DeepWiki, S3, WebDAV, calendars, email, Steam, Google People, Google Drive, OneDrive, Git and local files** into [Hindsight](https://github.com/hindsightai/hindsight) memory banks or knowledge banks. Self-host with Docker and manage everything from the WebUI.
 
 <p align="center">
   <a href="#-features">Features</a> · <a href="#-supported-sources">Sources</a> · <a href="#-quick-start">Quick start</a> · <a href="#-usage">Usage</a> · <a href="#-configuration">Configuration</a> · <a href="#-development">Development</a>
@@ -106,11 +106,26 @@ Open [http://localhost:8080](http://localhost:8080) and sign in with `admin` and
 ### 3. Create your first task
 
 1. In **Credentials**, add a **Hindsight** connection with its URL and optional API key, then a source connection if required. Use **Test** to check them. Google People, Google Drive and OneDrive also require OAuth setup and **Connect**.
-2. In **Tasks**, choose the source, content to sync and destination bank. Leave the retain strategy empty to use the bank's default.
+2. In **Tasks**, choose the source, content to sync, bank type and destination bank. Leave the strategy empty to use the server or bank default.
 3. Choose a schedule in the application timezone. WebCAL, CalDAV, Email and Steam default to **Every hour**; a blank schedule runs manually. Save the task disabled if you want to preview first.
 4. Use **Dry-run** to preview, then **Run now** to sync. Check **Runs** for results and enable the task for scheduled syncs.
 
 ## 📖 Usage
+
+### Choose a destination
+
+| Bank type | Good for | How to retrieve the content |
+| --- | --- | --- |
+| **Memory bank** (default) | Events, notes, messages and facts that change over time | Recall and Reflect |
+| **Knowledge bank** | Manuals, project documentation, policies and media | Knowledge search, or Reflect from a linked memory bank |
+
+Create the target bank in Hindsight first. Each task writes to one bank. Existing tasks keep their memory destination and document IDs. To try a different destination, create a separate task, run a dry-run and verify the results before retiring the original task.
+
+[Knowledge banks](https://hindsight.ai/oss/developer/knowledge-banks) must be enabled on the server. They accept plain text, files and tags. Memory-specific metadata, observation scopes and inline attachments do not apply. A named knowledge ingestion strategy must be configured on the server. Enable video in the file policy only for a server with a compatible media embedder and decoder. Hindsight slim requires PyAV for video, audio and HEIC. Linking banks is managed in Hindsight. Recall alone does not return knowledge passages.
+
+### Protect synced documents
+
+Set a per-task **Deletion limit** to pause automatic cleanup when a complete scan would remove more than the chosen percentage of previously tracked documents. For example, a limit of 20 allows two deletions out of ten and blocks three. Zero disables this check, including for existing tasks. Review the source permissions and filters before raising a limit. An explicit **Delete documents** action is separate from this safeguard.
 
 Task actions are available from the **Tasks** menu:
 
@@ -118,10 +133,11 @@ Task actions are available from the **Tasks** menu:
 | --- | --- |
 | **Run now** | Sync without waiting for the next scheduled run. |
 | **Dry-run** | Preview changes without writing to Hindsight or changing sync progress. |
-| **Full reconcile** | Scan the whole source to check for changes and deletions. Unchanged content is still skipped. |
+| **Full reconcile** | Scan the whole source and check for missing destination documents. Shared crawl tasks use their shared ledger. |
 | **Full re-ingest** | Upload every matching item again, including unchanged content. |
+| **Re-extract memories** | Ask Hindsight to process previously saved text again with its stored retain parameters. This requires stored text, can incur model costs and leaves the source cursor unchanged. Available for non-shared memory tasks. |
 | **Cancel run** | Stop the current run. Changes already made in Hindsight are not rolled back. |
-| **Delete documents** | Pause the task and delete its tagged Hindsight documents and associated memories, with live progress and an estimated remaining time. Source content stays intact; retry if cleanup fails. |
+| **Delete documents** | Pause the task and remove its documents and related memories or passages from Hindsight. The source stays intact. Shared crawl documents remain while other tasks reference them. |
 | **Disable** | Pause scheduled syncs while keeping the task's configuration and progress. |
 
 ## ⚙️ Configuration

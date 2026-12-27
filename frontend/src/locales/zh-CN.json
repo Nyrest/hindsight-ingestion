@@ -9,7 +9,7 @@
   },
   "app": {
     "name": "Hindsight Ingestion",
-    "tagline": "将数据源内容同步至记忆库",
+    "tagline": "将数据源同步到 Hindsight",
     "version": "v{{version}}",
     "authDisabled": "免登录模式"
   },
@@ -521,7 +521,8 @@
       "globalHelp": "沿用全局设置中定义的文件类型策略。",
       "override": "自定义配置",
       "overrideHelp": "仅为此任务单独指定需要同步的文件类型。"
-    }
+    },
+    "videos": "视频（知识库）"
   },
   "source": {
     "type": "数据源类型",
@@ -531,6 +532,18 @@
     "anonymous": "匿名访问（公开仓库）"
   },
   "destination": {
+    "type": "库类型",
+    "knowledge": "知识库",
+    "knowledgeBanks": "知识库",
+    "browseKnowledge": "选择知识库",
+    "knowledgeHelp": "搜索原始段落、页面和媒体。将此库关联到记忆库即可在 Reflect 中使用。不包含内联附件和记忆元数据。",
+    "memoryHelp": "从笔记和事件中提取事实，用于 Recall 和 Reflect。",
+    "knowledgeStrategy": "摄取策略",
+    "strategyHelp": "输入服务器上配置的策略，或留空以使用默认策略。",
+    "deleteLimit": "删除上限 (%)",
+    "deleteLimitHelp": "如果完整扫描将删除超过此比例的已同步文档，则暂停清理。设为 0 可禁用。",
+    "percentRange": "请输入 0 到 100 之间的整数。",
+    "reservedTag": "以 ingestion_task: 开头的标签为保留标签。",
     "credential": "Hindsight 凭据",
     "bank": "目标记忆库",
     "bankPlaceholder": "记忆库 ID (bank-id)",
@@ -589,7 +602,7 @@
   },
   "tasks": {
     "title": "同步任务",
-    "description": "管理从各类数据源向 Hindsight 记忆库的内容同步，支持定时调度与手动执行。",
+    "description": "每个任务将一个数据源同步到记忆库或知识库，支持手动或定时执行。",
     "new": "新建任务",
     "neverRun": "从未运行",
     "reconcileRequired": "待全量对齐",
@@ -621,7 +634,8 @@
       "disable": "禁用",
       "viewRuns": "查看运行历史",
       "dryRun": "试运行 (Dry-run)",
-      "deleteDocuments": "清理已同步文档"
+      "deleteDocuments": "清理已同步文档",
+      "reprocess": "重新提取记忆"
     },
     "empty": {
       "title": "暂无同步任务",
@@ -641,7 +655,10 @@
         "success": "已触发全量重新录入"
       },
       "alreadyRunning": "任务已在运行中",
-      "failed": "启动运行失败"
+      "failed": "启动运行失败",
+      "reprocess": {
+        "success": "已开始提取记忆"
+      }
     },
     "cancel": {
       "success": "已发送取消请求",
@@ -660,7 +677,7 @@
       "title": "确认删除任务“{{name}}”？",
       "description": "将永久删除该任务及其所有运行历史。原始数据源中的文件与内容不会受到影响。",
       "alsoDeleteDocuments": "同步删除 Hindsight 中由该任务生成的文档",
-      "documentsHelp": "勾选后，带有该任务标识的 Hindsight 文档及其关联提炼的记忆内容均会被一同清除。"
+      "documentsHelp": "同时从 Hindsight 中移除此任务所属的文档，包括相关的记忆或段落。"
     },
     "reingest": {
       "title": "全量重新录入“{{name}}”的所有内容？",
@@ -678,11 +695,15 @@
         "unavailable": "暂时无法获取进度，删除仍在进行。"
       },
       "title": "确认清除“{{name}}”在 Hindsight 中的文档？",
-      "description": "将从 Hindsight 中清理带有该任务标识的全部文档及提炼记忆。清理期间任务将被暂停。原始数据源不受影响。",
+      "description": "暂停此任务，并从 Hindsight 中删除其文档及相关记忆或段落。数据源将保持不变。",
       "failed": "文档清理失败",
       "success": "已成功清理 {{count}} 个文档",
       "success_one": "已成功清理 {{count}} 个文档",
       "success_other": "已成功清理 {{count}} 个文档"
+    },
+    "reprocess": {
+      "title": "要为“{{name}}”重新提取记忆吗？",
+      "description": "Hindsight 将使用已保存的保留参数，从已保存的文档文本中重新提取事实。这可能会产生模型费用。数据源和同步游标将保持不变。"
     }
   },
   "taskEditor": {
@@ -709,7 +730,7 @@
       "sourceTypeLocked": "任务创建后不可更改数据源类型。如需接入其他类型数据源，请创建新任务。",
       "filtersReconcile": "修改筛选条件后将触发全量对齐检查；不再符合条件的内容将从 Hindsight 中清理。",
       "filesReconcile": "调整文件类型后将触发全量对齐检查；被排除的文件将从 Hindsight 中清理。",
-      "policyRevision": "修改记忆沉淀策略、标签或元数据后，下次运行时将重新处理所有符合条件的项目。"
+      "policyRevision": "下次运行将检查所有匹配项的标签或处理设置是否有变更。"
     },
     "sections": {
       "general": {
@@ -726,7 +747,7 @@
       },
       "destination": {
         "title": "同步目标",
-        "description": "接收并存储内容的 Hindsight 记忆库。"
+        "description": "接收内容的 Hindsight 库。"
       },
       "retain": {
         "title": "记忆沉淀策略",
@@ -791,7 +812,8 @@
     "mode": {
       "incremental": "增量同步",
       "full": "全量对齐",
-      "reingest": "全量重录"
+      "reingest": "全量重录",
+      "reprocess": "重新提取记忆"
     },
     "counters": {
       "discoveredCount": "已扫描",

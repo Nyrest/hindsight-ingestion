@@ -9,7 +9,7 @@
   },
   "app": {
     "name": "Hindsight Ingestion",
-    "tagline": "Synchronizuj źródła danych z pamięcią Hindsight",
+    "tagline": "Synchronizuj źródła z Hindsight",
     "version": "v{{version}}",
     "authDisabled": "Uwierzytelnianie wyłączone"
   },
@@ -318,7 +318,8 @@
       "globalHelp": "Użyj typów plików skonfigurowanych w Ustawieniach.",
       "override": "Własne",
       "overrideHelp": "Wybierz typy plików tylko dla tego zadania."
-    }
+    },
+    "videos": "Filmy (bazy wiedzy)"
   },
   "source": {
     "type": "Typ źródła",
@@ -328,6 +329,18 @@
     "anonymous": "Anonimowo (repozytorium publiczne)"
   },
   "destination": {
+    "type": "Typ banku",
+    "knowledge": "Bank wiedzy",
+    "knowledgeBanks": "Banki wiedzy",
+    "browseKnowledge": "Wybierz bank wiedzy",
+    "knowledgeHelp": "Wyszukuj oryginalne fragmenty, strony i multimedia. Połącz ten bank z bankiem pamięci, aby używać go w Reflect. Załączniki w treści i metadane pamięci są wykluczone.",
+    "memoryHelp": "Wyodrębniaj fakty z notatek i zdarzeń dla Recall i Reflect.",
+    "knowledgeStrategy": "Strategia pozyskiwania",
+    "strategyHelp": "Wprowadź strategię skonfigurowaną na serwerze lub pozostaw puste, aby użyć domyślnej.",
+    "deleteLimit": "Limit usuwania (%)",
+    "deleteLimitHelp": "Wstrzymaj czyszczenie, jeśli pełne skanowanie usunęłoby więcej niż ten odsetek wcześniej zsynchronizowanych dokumentów. Ustaw 0, aby wyłączyć.",
+    "percentRange": "Wprowadź liczbę całkowitą od 0 do 100.",
+    "reservedTag": "Tagi zaczynające się od ingestion_task: są zastrzeżone.",
     "credential": "Poświadczenie Hindsight",
     "bank": "Bank pamięci",
     "bankPlaceholder": "ID banku",
@@ -386,7 +399,7 @@
   },
   "tasks": {
     "title": "Zadania",
-    "description": "Każde zadanie synchronizuje jedno źródło z bankiem pamięci Hindsight, ręcznie lub zgodnie z harmonogramem.",
+    "description": "Każde zadanie synchronizuje jedno źródło z bankiem pamięci lub bankiem wiedzy — ręcznie albo według harmonogramu.",
     "new": "Nowe zadanie",
     "neverRun": "Jeszcze nie uruchomiono",
     "reconcileRequired": "Wymagana pełna synchronizacja",
@@ -417,7 +430,8 @@
       "disable": "Wyłącz",
       "viewRuns": "Zobacz historię uruchomień",
       "dryRun": "Uruchomienie testowe (Dry-run)",
-      "deleteDocuments": "Usuń dokumenty"
+      "deleteDocuments": "Usuń dokumenty",
+      "reprocess": "Wyodrębnij wspomnienia ponownie"
     },
     "empty": {
       "title": "Nie ma jeszcze żadnych zadań",
@@ -437,7 +451,10 @@
         "success": "Rozpoczęto ponowny import wszystkich treści"
       },
       "alreadyRunning": "Zadanie już działa",
-      "failed": "Nie udało się uruchomić zadania"
+      "failed": "Nie udało się uruchomić zadania",
+      "reprocess": {
+        "success": "Rozpoczęto wyodrębnianie wspomnień"
+      }
     },
     "cancel": {
       "success": "Zażądano anulowania",
@@ -456,7 +473,7 @@
       "title": "Usunąć „{{name}}”?",
       "description": "Usuwa zadanie, historię uruchomień i stan synchronizacji. Domyślnie dokumenty w Hindsight zostają zachowane.",
       "alsoDeleteDocuments": "Usuń także dokumenty z Hindsight",
-      "documentsHelp": "Po zaznaczeniu tej opcji z Hindsight zostaną też usunięte dokumenty oznaczone dla tego zadania oraz powiązane wspomnienia."
+      "documentsHelp": "Usuń z Hindsight również dokumenty należące do tego zadania, w tym powiązane wspomnienia lub fragmenty."
     },
     "reingest": {
       "title": "Zaimportować ponownie wszystkie treści dla „{{name}}”?",
@@ -476,13 +493,17 @@
         "unavailable": "Postęp jest chwilowo niedostępny. Usuwanie nadal trwa."
       },
       "title": "Usunąć dokumenty zadania „{{name}}”?",
-      "description": "Usuwa z Hindsight dokumenty oznaczone dla tego zadania oraz powiązane wspomnienia. Zadanie zostanie wstrzymane. Treść źródłowa pozostanie bez zmian.",
+      "description": "Wstrzymaj zadanie i usuń z Hindsight jego dokumenty oraz powiązane wspomnienia lub fragmenty. Źródło pozostanie bez zmian.",
       "success": "Usunięto {{count}} dokumentów",
       "failed": "Nie udało się usunąć dokumentów",
       "success_one": "Usunięto {{count}} dokument",
       "success_few": "Usunięto {{count}} dokumenty",
       "success_many": "Usunięto {{count}} dokumentów",
       "success_other": "Usunięto {{count}} dokumentów"
+    },
+    "reprocess": {
+      "title": "Czy ponownie wyodrębnić wspomnienia dla „{{name}}”?",
+      "description": "Hindsight ponownie wyodrębni fakty z zapisanego tekstu dokumentu przy użyciu zapisanych parametrów zachowywania. Może to wiązać się z kosztami modelu. Źródło i kursor synchronizacji pozostaną bez zmian."
     }
   },
   "taskEditor": {
@@ -508,7 +529,7 @@
       "sourceTypeLocked": "Typ źródła nie może zostać zmieniony po utworzeniu. Utwórz nowe zadanie dla innego typu.",
       "filtersReconcile": "Zmiana filtrów planuje pełną synchronizację; elementy, które przestały pasować, zostaną usunięte z Hindsight.",
       "filesReconcile": "Zmiana typów plików planuje pełną synchronizację; wykluczone pliki zostaną usunięte z Hindsight.",
-      "policyRevision": "Zmiana strategii, tagów lub metadanych spowoduje ponowne wysłanie wszystkich pasujących elementów przy następnym uruchomieniu."
+      "policyRevision": "Następne uruchomienie sprawdzi wszystkie pasujące elementy pod kątem zmian tagów lub ustawień przetwarzania."
     },
     "sections": {
       "general": {
@@ -525,7 +546,7 @@
       },
       "destination": {
         "title": "Miejsce docelowe",
-        "description": "Bank pamięci Hindsight, do którego trafiają treści."
+        "description": "Bank Hindsight odbierający zawartość."
       },
       "retain": {
         "title": "Strategia przetwarzania",
@@ -591,7 +612,8 @@
     "mode": {
       "incremental": "Przyrostowe",
       "full": "Pełny",
-      "reingest": "Ponownie zaimportuj wszystko"
+      "reingest": "Ponownie zaimportuj wszystko",
+      "reprocess": "Wyodrębnij wspomnienia ponownie"
     },
     "counters": {
       "discoveredCount": "Przeskanowano",

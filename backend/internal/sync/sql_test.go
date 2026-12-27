@@ -340,8 +340,14 @@ func TestSQLSettlesEarlierWritesWhenFinalBatchAlsoFails(t *testing.T) {
 		t.Fatal("earlier accepted writes were not settled", r)
 	}
 	var confirmed int64
-	if err := h.db.Model(&models.TaskItem{}).Where("task_id = ? AND destination_present = ?", h.task.ID, true).Count(&confirmed).Error; err != nil || confirmed != 27 {
+	if err := h.db.Model(&models.TaskItem{}).Where("task_id = ? AND destination_present = ? AND synced_fingerprint <> ''", h.task.ID, true).Count(&confirmed).Error; err != nil || confirmed != 27 {
 		t.Fatal(confirmed, err)
+	}
+	// A lost response may conceal accepted writes. The final batch stays
+	// recoverable, but none of its four rows can be counted as confirmed.
+	var pending int64
+	if err := h.db.Model(&models.TaskItem{}).Where("task_id = ? AND synced_fingerprint = '' AND last_error <> ''", h.task.ID).Count(&pending).Error; err != nil || pending != 4 {
+		t.Fatal(pending, err)
 	}
 	if !strings.Contains(r.ErrorMessage, "duplicate") || !strings.Contains(r.ErrorMessage, "hindsight down") {
 		t.Fatal("source/submission failures were lost", r.ErrorMessage)

@@ -9,7 +9,7 @@
   },
   "app": {
     "name": "Hindsight Ingestion",
-    "tagline": "Sincroniza tus fuentes con la memoria de Hindsight",
+    "tagline": "Sincronizar orígenes con Hindsight",
     "version": "v{{version}}",
     "authDisabled": "Autenticación desactivada"
   },
@@ -314,7 +314,8 @@
       "globalHelp": "Usa los tipos de archivo configurados en Ajustes.",
       "override": "Personalizado",
       "overrideHelp": "Elegir tipos de archivo específicos solo para esta tarea."
-    }
+    },
+    "videos": "Vídeos (bancos de conocimiento)"
   },
   "source": {
     "type": "Tipo de fuente",
@@ -324,6 +325,18 @@
     "anonymous": "Anónimo (repositorio público)"
   },
   "destination": {
+    "type": "Tipo de banco",
+    "knowledge": "Banco de conocimiento",
+    "knowledgeBanks": "Bancos de conocimiento",
+    "browseKnowledge": "Seleccionar un banco de conocimiento",
+    "knowledgeHelp": "Busca pasajes originales, páginas y archivos multimedia. Vincula este banco a un banco de memoria para usarlo en Reflect. Se excluyen los adjuntos integrados y los metadatos de memoria.",
+    "memoryHelp": "Extrae hechos de notas y eventos para Recall y Reflect.",
+    "knowledgeStrategy": "Estrategia de ingesta",
+    "strategyHelp": "Introduce una estrategia configurada en el servidor o déjalo en blanco para usar la predeterminada.",
+    "deleteLimit": "Límite de eliminación (%)",
+    "deleteLimitHelp": "Pausa la limpieza si un análisis completo eliminaría más de esta proporción de documentos sincronizados previamente. Establece 0 para desactivar.",
+    "percentRange": "Introduce un número entero del 0 al 100.",
+    "reservedTag": "Las etiquetas que comienzan con ingestion_task: están reservadas.",
     "credential": "Credencial Hindsight",
     "bank": "Banco de memoria",
     "bankPlaceholder": "ID del banco",
@@ -382,7 +395,7 @@
   },
   "tasks": {
     "title": "Tareas",
-    "description": "Cada tarea sincroniza una fuente con un banco de memoria de Hindsight, manualmente o según una programación.",
+    "description": "Cada tarea sincroniza un origen con un banco de memoria o un banco de conocimiento, de forma manual o programada.",
     "new": "Nueva tarea",
     "neverRun": "Nunca ejecutada",
     "reconcileRequired": "Sincronización completa pendiente",
@@ -413,7 +426,8 @@
       "disable": "Desactivar",
       "viewRuns": "Ver ejecuciones",
       "dryRun": "Simulación (Dry-run)",
-      "deleteDocuments": "Eliminar documentos"
+      "deleteDocuments": "Eliminar documentos",
+      "reprocess": "Volver a extraer memorias"
     },
     "empty": {
       "title": "Aún no hay tareas",
@@ -433,7 +447,10 @@
         "success": "Se inició la importación de todo el contenido"
       },
       "alreadyRunning": "La tarea ya se está ejecutando",
-      "failed": "No se pudo iniciar la ejecución"
+      "failed": "No se pudo iniciar la ejecución",
+      "reprocess": {
+        "success": "Extracción de memorias iniciada"
+      }
     },
     "cancel": {
       "success": "Cancelación solicitada",
@@ -452,7 +469,7 @@
       "title": "¿Eliminar “{{name}}”?",
       "description": "Se eliminarán la tarea, su historial y su estado de sincronización. Por defecto, los documentos de Hindsight se conservarán.",
       "alsoDeleteDocuments": "Eliminar también los documentos de Hindsight",
-      "documentsHelp": "Si se selecciona, también se eliminarán de Hindsight los documentos etiquetados para esta tarea y sus recuerdos asociados."
+      "documentsHelp": "Eliminar también de Hindsight los documentos de esta tarea, incluidas las memorias o pasajes relacionados."
     },
     "reingest": {
       "title": "¿Volver a importar todo el contenido de «{{name}}»?",
@@ -470,11 +487,15 @@
         "unavailable": "El progreso no está disponible temporalmente. La eliminación sigue en curso."
       },
       "title": "¿Eliminar los documentos de «{{name}}»?",
-      "description": "Se eliminarán de Hindsight los documentos etiquetados para esta tarea y sus recuerdos asociados. La tarea se pausará. El contenido de origen no se verá afectado.",
+      "description": "Pausar la tarea y eliminar de Hindsight sus documentos y las memorias o pasajes relacionados. El origen no cambia.",
       "failed": "No se pudieron eliminar los documentos",
       "success_one": "{{count}} documento eliminado",
       "success_other": "{{count}} documentos eliminados",
       "success": "{{count}} documentos eliminados"
+    },
+    "reprocess": {
+      "title": "¿Volver a extraer memorias para “{{name}}”?",
+      "description": "Hindsight volverá a extraer hechos del texto guardado del documento usando los parámetros de retención almacenados. Esto puede generar costes de modelo. El origen y el cursor de sincronización no cambian."
     }
   },
   "taskEditor": {
@@ -500,7 +521,7 @@
       "sourceTypeLocked": "El tipo de fuente no puede cambiarse tras la creación. Crea una nueva tarea si necesitas otro tipo de fuente.",
       "filtersReconcile": "Modificar los filtros programa una reconciliación completa; los elementos que ya no coincidan se eliminarán de Hindsight.",
       "filesReconcile": "Cambiar los tipos de archivo programa una reconciliación completa; los archivos excluidos se eliminarán de Hindsight.",
-      "policyRevision": "Cambiar la estrategia, etiquetas o metadatos volverá a enviar todos los elementos coincidentes en la próxima ejecución."
+      "policyRevision": "La próxima ejecución comprueba todos los elementos coincidentes en busca de cambios en etiquetas o ajustes de procesamiento."
     },
     "sections": {
       "general": {
@@ -517,7 +538,7 @@
       },
       "destination": {
         "title": "Destino",
-        "description": "Banco de memoria de Hindsight que recibe el contenido."
+        "description": "El banco de Hindsight que recibe el contenido."
       },
       "retain": {
         "title": "Estrategia de procesamiento",
@@ -581,7 +602,8 @@
     "mode": {
       "incremental": "Incremental",
       "full": "Completa",
-      "reingest": "Importación completa de nuevo"
+      "reingest": "Importación completa de nuevo",
+      "reprocess": "Volver a extraer memorias"
     },
     "counters": {
       "discoveredCount": "Escaneados",

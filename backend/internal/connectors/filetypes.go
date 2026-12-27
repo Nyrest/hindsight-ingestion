@@ -11,6 +11,7 @@ const (
 	GroupDocuments = "documents"
 	GroupImages    = "images"
 	GroupAudios    = "audios"
+	GroupVideos    = "videos"
 )
 
 // FilePolicy toggles each file type group.
@@ -19,10 +20,22 @@ type FilePolicy struct {
 	Documents bool `json:"documents"`
 	Images    bool `json:"images"`
 	Audios    bool `json:"audios"`
+	Videos    bool `json:"videos"`
 }
 
 // DefaultFilePolicy is the out-of-the-box global policy.
 var DefaultFilePolicy = FilePolicy{PlainText: true, Documents: true}
+
+// FileTypeOptions keeps file type filters aligned across source connectors.
+func FileTypeOptions() []Option {
+	return []Option{
+		{Value: GroupPlainText, Label: "Plain text"},
+		{Value: GroupDocuments, Label: "Documents"},
+		{Value: GroupImages, Label: "Images"},
+		{Value: GroupAudios, Label: "Audios"},
+		{Value: GroupVideos, Label: "Videos"},
+	}
+}
 
 // Allows reports whether a file type group is enabled.
 func (p FilePolicy) Allows(group string) bool {
@@ -35,6 +48,8 @@ func (p FilePolicy) Allows(group string) bool {
 		return p.Images
 	case GroupAudios:
 		return p.Audios
+	case GroupVideos:
+		return p.Videos
 	}
 	return false
 }
@@ -59,16 +74,21 @@ func init() {
 		"png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "heif", "svg", "avif")
 	register(GroupAudios,
 		"mp3", "wav", "m4a", "aac", "flac", "ogg", "oga", "opus", "wma", "aiff", "aif", "webm")
+	register(GroupVideos, "mp4", "mov", "mkv", "avi", "m4v", "mpeg", "mpg")
 }
 
 // FileGroup returns the file type group for a file name ("" when unknown).
 // Determination is primarily by extension, falling back to MIME type.
 func FileGroup(name, mimeType string) string {
 	ext := strings.TrimPrefix(strings.ToLower(path.Ext(name)), ".")
+	mt := strings.ToLower(strings.TrimSpace(mimeType))
+	// Existing tasks treat WebM as audio unless the source identifies video.
+	if ext == "webm" && strings.HasPrefix(mt, "video/") {
+		return GroupVideos
+	}
 	if g, ok := extGroups[ext]; ok {
 		return g
 	}
-	mt := strings.ToLower(mimeType)
 	switch {
 	case strings.HasPrefix(mt, "text/"):
 		return GroupPlainText
@@ -76,6 +96,8 @@ func FileGroup(name, mimeType string) string {
 		return GroupImages
 	case strings.HasPrefix(mt, "audio/"):
 		return GroupAudios
+	case strings.HasPrefix(mt, "video/"):
+		return GroupVideos
 	case mt == "application/pdf", strings.Contains(mt, "officedocument"), strings.Contains(mt, "opendocument"),
 		mt == "application/msword", mt == "application/vnd.ms-excel", mt == "application/vnd.ms-powerpoint":
 		return GroupDocuments

@@ -9,7 +9,7 @@
   },
   "app": {
     "name": "Hindsight Ingestion",
-    "tagline": "Datenquellen mit dem Hindsight-Gedächtnis synchronisieren",
+    "tagline": "Quellen mit Hindsight synchronisieren",
     "version": "v{{version}}",
     "authDisabled": "Authentifizierung deaktiviert"
   },
@@ -314,7 +314,8 @@
       "globalHelp": "Verwendet die in den Einstellungen konfigurierten Dateitypen.",
       "override": "Benutzerdefiniert",
       "overrideHelp": "Dateitypen speziell für diese Aufgabe festlegen."
-    }
+    },
+    "videos": "Videos (Wissensbanken)"
   },
   "source": {
     "type": "Quelltyp",
@@ -324,6 +325,18 @@
     "anonymous": "Anonym (öffentliches Repository)"
   },
   "destination": {
+    "type": "Banktyp",
+    "knowledge": "Wissensbank",
+    "knowledgeBanks": "Wissensbanken",
+    "browseKnowledge": "Wissensbank auswählen",
+    "knowledgeHelp": "Originalpassagen, Seiten und Medien durchsuchen. Verknüpfen Sie diese Bank mit einer Speicherbank, um sie in Reflect zu verwenden. Eingebettete Anhänge und Speichermetadaten sind ausgeschlossen.",
+    "memoryHelp": "Fakten aus Notizen und Ereignissen für Recall und Reflect extrahieren.",
+    "knowledgeStrategy": "Ingestion-Strategie",
+    "strategyHelp": "Geben Sie eine auf dem Server konfigurierte Strategie ein oder lassen Sie das Feld leer, um den Standard zu verwenden.",
+    "deleteLimit": "Löschlimit (%)",
+    "deleteLimitHelp": "Bereinigung pausieren, wenn ein vollständiger Scan mehr als diesen Anteil zuvor synchronisierter Dokumente entfernen würde. Auf 0 setzen, um dies zu deaktivieren.",
+    "percentRange": "Geben Sie eine ganze Zahl von 0 bis 100 ein.",
+    "reservedTag": "Tags, die mit ingestion_task: beginnen, sind reserviert.",
     "credential": "Hindsight-Zugangsdaten",
     "bank": "Erinnerungsspeicher",
     "bankPlaceholder": "Erinnerungsspeicher-ID",
@@ -382,7 +395,7 @@
   },
   "tasks": {
     "title": "Aufgaben",
-    "description": "Jede Aufgabe synchronisiert eine Quelle mit einer Hindsight-Speicherbank, manuell oder nach Zeitplan.",
+    "description": "Jede Aufgabe synchronisiert eine Quelle mit einer Speicherbank oder einer Wissensbank – manuell oder nach Zeitplan.",
     "new": "Neue Aufgabe",
     "neverRun": "Noch nie ausgeführt",
     "reconcileRequired": "Vollständiger Abgleich erforderlich",
@@ -413,7 +426,8 @@
       "disable": "Deaktivieren",
       "viewRuns": "Ausführungen anzeigen",
       "dryRun": "Testlauf (Dry-Run)",
-      "deleteDocuments": "Dokumente löschen"
+      "deleteDocuments": "Dokumente löschen",
+      "reprocess": "Erinnerungen erneut extrahieren"
     },
     "empty": {
       "title": "Noch keine Aufgaben",
@@ -433,7 +447,10 @@
         "success": "Erneuter Import aller Inhalte gestartet"
       },
       "alreadyRunning": "Aufgabe läuft bereits",
-      "failed": "Der Lauf konnte nicht gestartet werden"
+      "failed": "Der Lauf konnte nicht gestartet werden",
+      "reprocess": {
+        "success": "Erinnerungsextraktion gestartet"
+      }
     },
     "cancel": {
       "success": "Abbruch angefordert",
@@ -452,7 +469,7 @@
       "title": "„{{name}}“ löschen?",
       "description": "Löscht die Aufgabe, ihren Ausführungsverlauf und ihren Synchronisierungsstatus. Dokumente in Hindsight bleiben standardmäßig erhalten.",
       "alsoDeleteDocuments": "Dokumente in Hindsight ebenfalls löschen",
-      "documentsHelp": "Bei Auswahl werden auch die mit dieser Aufgabe markierten Dokumente und die zugehörigen Erinnerungen aus Hindsight gelöscht."
+      "documentsHelp": "Auch die zu dieser Aufgabe gehörenden Dokumente aus Hindsight entfernen, einschließlich zugehöriger Erinnerungen oder Passagen."
     },
     "reingest": {
       "title": "Alle Inhalte für „{{name}}“ erneut importieren?",
@@ -470,11 +487,15 @@
         "unavailable": "Der Fortschritt ist vorübergehend nicht verfügbar. Die Löschung läuft weiter."
       },
       "title": "Dokumente für „{{name}}“ löschen?",
-      "description": "Löscht die mit dieser Aufgabe markierten Dokumente und die zugehörigen Erinnerungen aus Hindsight. Die Aufgabe wird pausiert. Die Quelldaten bleiben erhalten.",
+      "description": "Die Aufgabe pausieren und ihre Dokumente sowie zugehörige Erinnerungen oder Passagen aus Hindsight löschen. Die Quelle bleibt unverändert.",
       "failed": "Dokumente konnten nicht gelöscht werden",
       "success_one": "{{count}} Dokument gelöscht",
       "success_other": "{{count}} Dokumente gelöscht",
       "success": "{{count}} Dokumente gelöscht"
+    },
+    "reprocess": {
+      "title": "Erinnerungen für „{{name}}“ erneut extrahieren?",
+      "description": "Hindsight extrahiert erneut Fakten aus dem gespeicherten Dokumenttext mithilfe der gespeicherten Retain-Parameter. Dabei können Modellkosten anfallen. Quelle und Synchronisations-Cursor bleiben unverändert."
     }
   },
   "taskEditor": {
@@ -500,7 +521,7 @@
       "sourceTypeLocked": "Der Datenquellentyp kann nach der Erstellung nicht mehr geändert werden. Erstellen Sie eine neue Aufgabe für einen anderen Typ.",
       "filtersReconcile": "Das Ändern von Filtern löst einen vollständigen Abgleich aus; nicht mehr passende Elemente werden aus Hindsight entfernt.",
       "filesReconcile": "Das Ändern von Dateitypen löst einen vollständigen Abgleich aus; ausgeschlossene Dateien werden aus Hindsight entfernt.",
-      "policyRevision": "Das Ändern der Beibehaltungsstrategie, Tags oder Metadaten synchronisiert beim nächsten Lauf alle passenden Elemente erneut."
+      "policyRevision": "Beim nächsten Durchlauf werden alle passenden Elemente auf Änderungen an Tags oder Verarbeitungseinstellungen geprüft."
     },
     "sections": {
       "general": {
@@ -517,7 +538,7 @@
       },
       "destination": {
         "title": "Ziel",
-        "description": "Hindsight-Speicherbank, an die Inhalte gesendet werden."
+        "description": "Die Hindsight-Bank, die den Inhalt empfängt."
       },
       "retain": {
         "title": "Verarbeitungsstrategie",
@@ -581,7 +602,8 @@
     "mode": {
       "incremental": "Inkrementell",
       "full": "Vollständig",
-      "reingest": "Alles erneut einlesen"
+      "reingest": "Alles erneut einlesen",
+      "reprocess": "Erinnerungen erneut extrahieren"
     },
     "counters": {
       "discoveredCount": "Geprüft",

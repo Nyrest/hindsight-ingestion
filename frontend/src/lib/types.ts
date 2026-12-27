@@ -29,6 +29,7 @@ export type FilterGroup = components["schemas"]["FilterGroup"];
 export type SourceFilter = components["schemas"]["Filter"];
 export type TaskState = components["schemas"]["taskStateDTO"];
 export type Task = components["schemas"]["taskDTO"];
+export type DestinationType = Task["destinationType"];
 export type RunTriggered = components["schemas"]["runTriggeredDTO"];
 export type CronValidation = components["schemas"]["cronDTO"];
 export type Run = components["schemas"]["runDTO"];

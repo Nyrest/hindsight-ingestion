@@ -64,6 +64,9 @@ type Task struct {
 
 	DestinationCredentialID string `gorm:"size:36;index"`
 	DestinationBankID       string `gorm:"size:255"`
+	DestinationType         string `gorm:"size:16;not null;default:memory"`
+	KnowledgeStrategy       string `gorm:"size:255"`
+	MaxDeletePercent        int    `gorm:"not null;default:0"`
 
 	RetainStrategy       string `gorm:"size:255"`
 	ObservationScopeMode string `gorm:"size:16;not null;default:global"`
@@ -123,6 +126,7 @@ type TaskItem struct {
 	// is what it reflects after the last confirmed write.
 	TargetFingerprint string `gorm:"size:128"`
 	SyncedFingerprint string `gorm:"size:128"`
+	ManagedTagsJSON   string `gorm:"type:text"`
 	NeedsImageRetry   bool   `gorm:"not null;default:false"`
 
 	LastSeenGeneration int64 `gorm:"not null;default:0;index"`
@@ -150,6 +154,7 @@ const (
 	SyncIncremental = "incremental"
 	SyncFull        = "full"
 	SyncReingest    = "reingest"
+	SyncReprocess   = "reprocess"
 )
 
 // TaskRun is the execution history of a Task.
@@ -185,6 +190,9 @@ type HindsightOperation struct {
 	ID                string `gorm:"primaryKey;size:36"`
 	RunID             string `gorm:"size:36;not null;index;index:idx_run_remote_operation,priority:1"`
 	RemoteOperationID string `gorm:"size:128;index;index:idx_run_remote_operation,priority:2"`
+	DocumentID        string `gorm:"type:text"`
+	Fingerprint       string `gorm:"size:128"`
+	ClientRetries     int    `gorm:"not null;default:0"`
 
 	Type       string `gorm:"size:32;not null"`
 	Status     string `gorm:"size:32;not null"`

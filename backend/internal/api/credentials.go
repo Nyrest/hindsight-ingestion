@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,6 +21,7 @@ import (
 	"github.com/Nyrest/hindsight-ingestion/internal/connectors/webcal"
 	"github.com/Nyrest/hindsight-ingestion/internal/credentials"
 	"github.com/Nyrest/hindsight-ingestion/internal/hindsight"
+	"github.com/Nyrest/hindsight-ingestion/internal/httpx"
 	"github.com/Nyrest/hindsight-ingestion/internal/models"
 	"github.com/Nyrest/hindsight-ingestion/internal/oauth"
 	"github.com/Nyrest/hindsight-ingestion/internal/proxy"
@@ -153,8 +155,7 @@ func (s *Server) patchCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	var m models.Credential
 	// Read-modify-write under a row lock so a concurrent OAuth refresh
-	// (which rotates the refresh token) is never overwritten. Apply touches
-	// no database state, so the transaction holds no other queries.
+	// (which rotates the refresh token) is never overwritten.
 	err := s.DB.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&m, "id = ?", r.PathValue("id")).Error; err != nil {
 			return err
@@ -197,6 +198,27 @@ func (s *Server) patchCredential(w http.ResponseWriter, r *http.Request) {
 		}
 		var newConfig map[string]any
 		_ = json.Unmarshal([]byte(m.ConfigJSON), &newConfig)
+		if m.Type == hindsight.CredentialType && hindsightEndpoint(oldConfig) != hindsightEndpoint(newConfig) {
+			var tasks []models.Task
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "destination_locked").
+				Where("destination_credential_id = ?", m.ID).Order("id").Find(&tasks).Error; err != nil {
+				return err
+			}
+			const reason = "A task is using this Hindsight instance. Create a new credential to change its address."
+			locked := &credentials.ValidationError{Message: reason, Fields: map[string]string{"config.baseUrl": reason}}
+			ids := make([]string, len(tasks))
+			for i, task := range tasks {
+				if task.DestinationLocked {
+					return locked
+				}
+				ids[i] = task.ID
+			}
+			if inUse, err := destinationInUse(tx, ids...); err != nil {
+				return err
+			} else if inUse {
+				return locked
+			}
+		}
 		changedSource := ""
 		if m.Type == steam.SourceType {
 			newCredential, err := s.Creds.Decrypt(&m)
@@ -247,6 +269,14 @@ func (s *Server) patchCredential(w http.ResponseWriter, r *http.Request) {
 	s.writeCredential(w, r, &m, http.StatusOK)
 }
 
+func hindsightEndpoint(config map[string]any) string {
+	raw := connectors.AsString(config["baseUrl"])
+	if normalized, err := httpx.NormalizeURL(raw); err == nil {
+		raw = normalized
+	}
+	return strings.TrimRight(raw, "/")
+}
+
 func (s *Server) deleteCredential(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	errInUse := errors.New("credential is used by one or more tasks")
@@ -295,33 +325,55 @@ func (s *Server) testCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var msg string
+	if err == nil && cred.Type == hindsight.CredentialType {
+		writeJSON(w, http.StatusOK, testHindsight(ctx, cred))
+		return
+	}
 	if err == nil {
 		msg, err = validateCredential(ctx, cred)
 	}
 	if err != nil {
-		writeJSON(w, http.StatusOK, testDTO{false, err.Error()})
+		writeJSON(w, http.StatusOK, testDTO{Message: err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, testDTO{true, msg})
+	writeJSON(w, http.StatusOK, testDTO{OK: true, Message: msg})
+}
+
+func testHindsight(ctx context.Context, cred connectors.Credential) testDTO {
+	c, err := hindsight.NewClient(cred)
+	if err != nil {
+		return testDTO{Message: err.Error()}
+	}
+	// Version can be public or hidden by a reverse proxy. Require an actual
+	// authorized list response from at least one supported bank type.
+	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	info, _ := c.VersionInfo(probeCtx)
+	cancel()
+	features := info.Features
+	out := testDTO{Features: &hindsightFeaturesDTO{features.KnowledgeBanks, features.FileUploadAPI, features.BankConfigAPI}}
+	memory, memoryErr := c.ListBanks(ctx)
+	var visible []string
+	if memoryErr == nil {
+		visible = append(visible, itoa(len(memory))+" memory")
+	}
+	if features.KnowledgeBanks == nil || *features.KnowledgeBanks {
+		banks, kbErr := c.ForBankType("knowledge").ListBanks(ctx)
+		if kbErr == nil {
+			visible = append(visible, itoa(len(banks))+" knowledge")
+			enabled := true
+			out.Features.KnowledgeBanks = &enabled
+		}
+	}
+	if len(visible) == 0 {
+		out.Message = memoryErr.Error()
+		return out
+	}
+	out.OK = true
+	out.Message = strings.TrimSpace("Connected to Hindsight "+info.APIVersion) + " (" + strings.Join(visible, ", ") + " banks visible)"
+	return out
 }
 
 func validateCredential(ctx context.Context, cred connectors.Credential) (string, error) {
-	if cred.Type == hindsight.CredentialType {
-		c, err := hindsight.NewClient(cred)
-		if err != nil {
-			return "", err
-		}
-		banks, err := c.ListBanks(ctx)
-		if err != nil {
-			return "", err
-		}
-		v, _ := c.Version(ctx)
-		msg := "Connected"
-		if v != "" {
-			msg += " to Hindsight " + v
-		}
-		return msg + " (" + itoa(len(banks)) + " banks visible)", nil
-	}
 	for _, src := range connectors.Sources() {
 		if src.AcceptsCredential(cred.Type) {
 			conn, _ := connectors.Source(src.Type)
@@ -372,7 +424,11 @@ func (s *Server) browseCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	var res connectors.BrowseResult
 	if cred.Type == hindsight.CredentialType {
-		res, err = browseBanks(ctx, cred)
+		kind, ok := destinationQuery(w, r)
+		if !ok {
+			return
+		}
+		res, err = browseBanks(ctx, cred, kind)
 	} else {
 		var conn connectors.SourceConnector
 		for _, src := range connectors.Sources() {
@@ -397,19 +453,22 @@ func (s *Server) browseCredential(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-func browseBanks(ctx context.Context, cred connectors.Credential) (connectors.BrowseResult, error) {
+func browseBanks(ctx context.Context, cred connectors.Credential, kind string) (connectors.BrowseResult, error) {
 	c, err := hindsight.NewClient(cred)
 	if err != nil {
 		return connectors.BrowseResult{}, err
 	}
-	banks, err := c.ListBanks(ctx)
+	banks, err := c.ForBankType(kind).ListBanks(ctx)
 	if err != nil {
 		return connectors.BrowseResult{}, err
 	}
 	res := connectors.BrowseResult{Breadcrumbs: []connectors.Breadcrumb{{ID: "", Name: "Banks"}}}
 	for _, b := range banks {
 		name := b.BankID
-		if b.Name != "" && b.Name != b.BankID {
+		// A promoted alias is for display. Keep the stable ID in selections.
+		if alias := strings.TrimSpace(b.DisplayAlias); alias != "" && alias != b.BankID {
+			name = alias + " (" + b.BankID + ")"
+		} else if b.Name != "" && b.Name != b.BankID {
 			name = b.Name + " (" + b.BankID + ")"
 		}
 		res.Items = append(res.Items, connectors.BrowseItem{ID: b.BankID, Name: name, Kind: connectors.KindBank, Path: b.BankID, Selectable: true})

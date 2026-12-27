@@ -35,6 +35,22 @@ function observe(request: BrowseRequest = { kind: "page" }) {
   return { client, options, observer: new InfiniteQueryObserver(client, { ...options, enabled: false }) };
 }
 
+test("bank browsing separates the cache and endpoint by destination type", async () => {
+  const client = new QueryClient();
+  clients.push(client);
+  const requests: string[] = [];
+  globalThis.fetch = (async (request: Request) => {
+    const kind = new URL(request.url).searchParams.get("destinationType") ?? "memory";
+    requests.push(kind);
+    return Response.json(batch([kind]));
+  }) as typeof fetch;
+  for (const kind of ["memory", "knowledge", "memory"] as const) {
+    const result = await client.fetchInfiniteQuery(infiniteBrowseOptions("hs", { kind: "bank" }, kind));
+    expect(result.pages[0].items[0].id).toBe(kind);
+  }
+  expect(requests).toEqual(["memory", "knowledge"]);
+});
+
 test("browse fetches one batch at a time and deduplicates overlapping results", async () => {
   const requests: BrowseRequest[] = [];
   globalThis.fetch = (async (request: Request) => {

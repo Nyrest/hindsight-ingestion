@@ -10,6 +10,7 @@ import {
   Power,
   RefreshCcw,
   RotateCcw,
+  Sparkles,
   Square,
   Trash2,
 } from "lucide-react";
@@ -37,7 +38,9 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useTimezone } from "@/features/settings/api";
 import { useCredentials } from "@/features/credentials/api";
+import { bankTypeLabel } from "@/features/tasks/destination-fields";
 import {
+  canReprocess,
   useCancelTask,
   useDeleteTask,
   useDeleteDocuments,
@@ -77,6 +80,7 @@ export default function TasksPage() {
   const [dryRunTask, setDryRunTask] = useState<Task | null>(null);
   const [toDelete, setToDelete] = useState<Task | null>(null);
   const [toReingest, setToReingest] = useState<Task | null>(null);
+  const [toReprocess, setToReprocess] = useState<Task | null>(null);
   const [pendingTrigger, setPendingTrigger] = useState<string | null>(null);
 
   const credName = (id: string) => creds.data?.find((c) => c.id === id)?.name ?? "—";
@@ -194,6 +198,11 @@ export default function TasksPage() {
             <DropdownMenuItem onSelect={() => setToReingest(task)} disabled={task.running || runAll.isPending}>
               <RotateCcw /> {t("tasks.actions.fullReingest")}
             </DropdownMenuItem>
+            {canReprocess(task) && (
+              <DropdownMenuItem onSelect={() => setToReprocess(task)} disabled={task.running || runAll.isPending}>
+                <Sparkles /> {t("tasks.actions.reprocess")}
+              </DropdownMenuItem>
+            )}
             {task.running && (
               <DropdownMenuItem onSelect={() => cancel.mutate(task.id)}>
                 <Square /> {t("tasks.actions.cancel")}
@@ -319,6 +328,7 @@ export default function TasksPage() {
                     <TableCell className="max-w-[12rem]">
                       <div className="truncate text-sm">{credName(task.destinationCredentialId)}</div>
                       <div className="truncate font-mono text-xs text-muted-foreground">{task.destinationBankId}</div>
+                      <div className="truncate text-xs text-muted-foreground">{t(bankTypeLabel(task.destinationType))}</div>
                     </TableCell>
                     <TableCell className="max-w-[13rem]">{scheduleCell(task)}</TableCell>
                     <TableCell>{lastRunCell(task)}</TableCell>
@@ -342,6 +352,7 @@ export default function TasksPage() {
                       {credName(task.sourceCredentialId)} → {credName(task.destinationCredentialId)} /{" "}
                       <span className="font-mono">{task.destinationBankId}</span>
                     </div>
+                    <div className="truncate text-xs text-muted-foreground">{t(bankTypeLabel(task.destinationType))}</div>
                   </Link>
                   <Switch
                     checked={task.enabled}
@@ -406,6 +417,14 @@ export default function TasksPage() {
         description={t("tasks.reingest.description")}
         confirmLabel={t("tasks.actions.fullReingest")}
         onConfirm={() => (toReingest ? fire(toReingest, "fullReingest").catch(() => undefined) : undefined)}
+      />
+      <ConfirmDialog
+        open={!!toReprocess}
+        onOpenChange={(o) => !o && setToReprocess(null)}
+        title={t("tasks.reprocess.title", { name: toReprocess?.name ?? "" })}
+        description={t("tasks.reprocess.description")}
+        confirmLabel={t("tasks.actions.reprocess")}
+        onConfirm={() => (toReprocess ? fire(toReprocess, "reprocess").catch(() => undefined) : undefined)}
       />
     </>
   );

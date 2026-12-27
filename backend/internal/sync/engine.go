@@ -105,6 +105,8 @@ type runner struct {
 
 	work          *workingSet
 	priorFailures bool
+	checkRemote   bool
+	priorPresent  int
 	lastSnap      time.Time
 
 	mu      stdsync.Mutex
@@ -178,10 +180,6 @@ func (r *runner) execute(opts RunOptions) error {
 	if err := db.Where(models.TaskState{TaskID: r.task.ID}).FirstOrCreate(&r.state).Error; err != nil {
 		return fmt.Errorf("load task state: %w", err)
 	}
-	cfg, err := r.prepareSource()
-	if err != nil {
-		return err
-	}
 	destCred, err := r.e.Creds.Load(r.ctx, r.task.DestinationCredentialID)
 	if err != nil {
 		return fmt.Errorf("load destination credential: %w", err)
@@ -189,13 +187,21 @@ func (r *runner) execute(opts RunOptions) error {
 	if r.dest, err = r.e.NewDestination(destCred); err != nil {
 		return err
 	}
-	if r.task.SourceType == "caldav" || r.task.SourceType == "email" || r.task.SourceType == "steam" || r.task.SourceType == "google_people" {
+	r.dest = selectDestination(r.dest, r.task.DestinationType)
+	if r.task.SourceType != connectors.SourceCloudflareCrawl {
 		if err := r.fencePriorRetainOperations(); err != nil {
 			return err
 		}
 	}
+	if opts.Mode == models.SyncReprocess {
+		return r.reprocess()
+	}
+	cfg, err := r.prepareSource()
+	if err != nil {
+		return err
+	}
 	if r.task.SourceType == connectors.SourceCloudflareCrawl {
-		key, err := shared.TargetKey(destCred, r.task.DestinationBankID)
+		key, err := shared.BankTargetKey(destCred, r.task.DestinationType, r.task.DestinationBankID)
 		if err != nil {
 			return err
 		}
@@ -203,6 +209,11 @@ func (r *runner) execute(opts RunOptions) error {
 	}
 	if err := r.loadLedger(); err != nil {
 		return err
+	}
+	if opts.Mode == models.SyncFull && r.priorPresent > 0 && r.sharedDocs == nil {
+		if err := r.inventoryDestination(); err != nil {
+			return fmt.Errorf("verify destination inventory: %w", err)
+		}
 	}
 
 	interval := time.Duration(cfg.FullReconcileIntervalHours) * time.Hour
@@ -220,7 +231,9 @@ func (r *runner) execute(opts RunOptions) error {
 	case r.task.ReconcileRequired:
 		r.full = true
 		r.logf("info", "Configuration changed; performing full reconciliation")
-	case (r.src.Info().Capabilities.IncrementalMode == connectors.IncrementalConditionalInventory || r.src.Info().Capabilities.IncrementalMode == connectors.IncrementalPollingInventory) && r.hasFailedItems():
+	case r.hasFailedItems():
+		// A full repair or re-ingest can fail on an unchanged item already
+		// behind the committed cursor. Delta scans will never emit it again.
 		r.full = true
 		r.logf("info", "Retrying failed inventory writes with a full scan")
 	case !hasCursor:
@@ -314,7 +327,7 @@ func (r *runner) execute(opts RunOptions) error {
 		return errors.New("Steam inventory was incomplete; deletion and state commit skipped")
 	}
 
-	if (r.sharedDocs != nil || r.task.SourceType == "sql" || r.task.SourceType == "webcal" || r.task.SourceType == "caldav" || r.task.SourceType == "email" || r.task.SourceType == "steam" || r.task.SourceType == "google_people") && r.run.FailedCount > 0 {
+	if (r.knowledge() || r.sharedDocs != nil || r.task.SourceType == "sql" || r.task.SourceType == "webcal" || r.task.SourceType == "caldav" || r.task.SourceType == "email" || r.task.SourceType == "steam" || r.task.SourceType == "google_people") && r.run.FailedCount > 0 {
 		return fmt.Errorf("%d item(s) failed; deletion and cursor commit skipped", r.run.FailedCount)
 	}
 
@@ -331,7 +344,6 @@ func (r *runner) execute(opts RunOptions) error {
 	if err := r.reconcileDeletions(complete); err != nil {
 		return err
 	}
-
 	if r.run.FailedCount > 0 {
 		return fmt.Errorf("%d item(s) failed; cursor not advanced", r.run.FailedCount)
 	}
@@ -493,8 +505,31 @@ func (r *runner) observe(item connectors.SourceItem) error {
 		row.SyncedFingerprint = actual
 	}
 
-	if !r.reing && row.DestinationPresent && row.SyncedFingerprint == target && !((r.task.SourceType == "webcal" || r.task.SourceType == "caldav" || r.task.SourceType == "email" || r.task.SourceType == "steam" || r.task.SourceType == "google_people") && row.LastError != "") && !(r.full && r.includesImages() && row.NeedsImageRetry) {
+	if r.checkRemote && row.DestinationPresent {
+		found, err := r.work.get("remote", row.DestinationDocumentID, nil)
+		if err != nil {
+			return err
+		}
+		if !found {
+			row.SyncedFingerprint = ""
+		}
+	}
+	oldTags := row.ManagedTagsJSON
+	managed, err := json.Marshal(tags)
+	if err != nil {
+		return err
+	}
+	row.ManagedTagsJSON = string(managed)
+	if !r.reing && row.DestinationPresent && row.SyncedFingerprint == target && row.LastError == "" && !(r.full && r.includesImages() && row.NeedsImageRetry) {
 		r.run.UnchangedCount++
+		return r.queueSeen(row)
+	}
+	if patched, err := r.patchTagsOnly(item, row, oldTags, tags, md); err != nil {
+		return r.fail(row, item, err)
+	} else if patched {
+		now := time.Now().UTC()
+		row.SyncedFingerprint, row.LastSyncedAt = target, &now
+		r.run.UpdatedCount++
 		return r.queueSeen(row)
 	}
 
@@ -537,7 +572,10 @@ func (r *runner) observe(item connectors.SourceItem) error {
 		}
 		return r.queueSeen(row)
 	}
-	if len(content.Blocks) > 0 {
+	if len(content.Blocks) > 0 && r.knowledge() {
+		return r.fail(row, item, errors.New("inline attachments require a memory bank"))
+	}
+	if len(content.Blocks) > 0 || r.knowledge() {
 		if err := r.flushText(); err != nil {
 			return err
 		}
@@ -568,6 +606,9 @@ func (r *runner) inScope(item connectors.SourceItem) (bool, string) {
 		group := connectors.FileGroup(item.Name, item.MIMEType)
 		if group == "" {
 			return false, "unsupported file type"
+		}
+		if group == connectors.GroupVideos && !r.knowledge() {
+			return false, "video ingestion requires a knowledge bank"
 		}
 		if !r.policy.Allows(group) {
 			return false, "file type " + group + " disabled"
@@ -700,6 +741,9 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 }
 
 func (r *runner) prepareSource() (settings.Settings, error) {
+	if r.task.DestinationType != "" && r.task.DestinationType != "memory" && !r.knowledge() {
+		return settings.Settings{}, fmt.Errorf("unknown destination type %q", r.task.DestinationType)
+	}
 	cfg, err := r.e.Settings.Get(r.ctx)
 	if err != nil {
 		return cfg, err
@@ -734,6 +778,9 @@ func (r *runner) prepareSource() (settings.Settings, error) {
 	r.inlineEnabled = cfg.InlineMultimodalEnabled
 	if r.task.InlineMultimodalMode == models.FilePolicyOverride {
 		r.inlineEnabled = r.task.InlineMultimodalEnabled
+	}
+	if r.knowledge() {
+		r.inlineEnabled = false
 	}
 	r.post = newPostProcessor(r.task.ID, r.task.PostProcessJSON, cfg.Proxy)
 

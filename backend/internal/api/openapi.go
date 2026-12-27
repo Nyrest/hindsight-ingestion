@@ -42,6 +42,11 @@ func OpenAPIDocument() ([]byte, error) {
 		if strings.HasSuffix(route.path, "/strategies") {
 			params = append(params, parameter("bankId", "query", "string", true))
 		}
+		if strings.HasSuffix(route.path, "/browse") || strings.HasSuffix(route.path, "/tags") {
+			p := parameter("destinationType", "query", "string", false)
+			p["schema"] = schemaMap{"type": "string", "enum": []string{"memory", "knowledge"}, "default": "memory"}
+			params = append(params, p)
+		}
 		if route.path == "/api/tasks/{id}" && route.method == "DELETE" {
 			params = append(params, parameter("deleteDocuments", "query", "boolean", false))
 		}
@@ -159,6 +164,9 @@ func (b *schemaBuilder) object(t reflect.Type) schemaMap {
 			} else {
 				prop["enum"] = strings.Split(enum, ",")
 			}
+		}
+		if name == "maxDeletePercent" {
+			prop["minimum"], prop["maximum"] = 0, 100
 		}
 		props[name] = prop
 		if option != "omitempty" {

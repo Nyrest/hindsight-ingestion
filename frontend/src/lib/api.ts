@@ -1,6 +1,6 @@
 import createClient from "openapi-fetch";
 import type { paths } from "./openapi";
-import type { SQLPreviewRequest, BrowseRequest, CredentialCreate, CredentialPatch, ErrorEnvelope, RunsQuery, SettingsPatch, PostProcessTestRequest, TaskInput, TaskPatch } from "./types";
+import type { SQLPreviewRequest, BrowseRequest, CredentialCreate, CredentialPatch, DestinationType, ErrorEnvelope, RunsQuery, SettingsPatch, PostProcessTestRequest, TaskInput, TaskPatch } from "./types";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -65,10 +65,10 @@ export const api = {
   testCredential: (id: string) => unwrap(client.POST("/api/credentials/{id}/test", { params: pathParams(id) })),
   oauthStart: (id: string) => unwrap(client.POST("/api/credentials/{id}/oauth/start", { params: pathParams(id) })),
   refreshCredential: (id: string) => unwrap(client.POST("/api/credentials/{id}/refresh", { params: pathParams(id) })),
-  browse: (id: string, body: BrowseRequest, signal?: AbortSignal) => unwrap(client.POST("/api/credentials/{id}/browse", { params: pathParams(id), body, signal })),
+  browse: (id: string, body: BrowseRequest, signal?: AbortSignal, destinationType?: DestinationType) => unwrap(client.POST("/api/credentials/{id}/browse", { params: { ...pathParams(id), query: { destinationType } }, body, signal })),
   previewSQL: (id: string, body: SQLPreviewRequest, signal?: AbortSignal) => unwrap(client.POST("/api/credentials/{id}/sql/preview", { params: pathParams(id), body, signal })),
   strategies: (id: string, bankId: string) => unwrap(client.GET("/api/credentials/{id}/strategies", { params: { ...pathParams(id), query: { bankId } } })),
-  tags: (id: string, bankId: string, q = "") => unwrap(client.GET("/api/credentials/{id}/tags", { params: { ...pathParams(id), query: { bankId, q, limit: 100, offset: 0 } } })),
+  tags: (id: string, bankId: string, q = "", destinationType: DestinationType = "memory") => unwrap(client.GET("/api/credentials/{id}/tags", { params: { ...pathParams(id), query: { destinationType, bankId, q, limit: 100, offset: 0 } } })),
   deleteTaskDocuments: (id: string) => unwrap(client.DELETE("/api/tasks/{id}/documents", { params: pathParams(id) })),
   taskDocumentCleanupProgress: (id: string, signal?: AbortSignal) => unwrap(client.GET("/api/tasks/{id}/documents/progress", { params: pathParams(id), signal })),
   listTasks: () => unwrap(client.GET("/api/tasks")),
@@ -80,6 +80,7 @@ export const api = {
   dryRunTask: (id: string, signal?: AbortSignal) => unwrap(client.POST("/api/tasks/{id}/dry-run", { params: pathParams(id), signal })),
   fullReconcileTask: (id: string) => unwrap(client.POST("/api/tasks/{id}/full-reconcile", { params: pathParams(id) })),
   fullReingestTask: (id: string) => unwrap(client.POST("/api/tasks/{id}/full-reingest", { params: pathParams(id) })),
+  reprocessTask: (id: string) => unwrap(client.POST("/api/tasks/{id}/reprocess", { params: pathParams(id) })),
   cancelTask: (id: string) => unwrap(client.POST("/api/tasks/{id}/cancel", { params: pathParams(id) })),
   taskRuns: (id: string, limit = 50, offset = 0) => unwrap(client.GET("/api/tasks/{id}/runs", { params: { ...pathParams(id), query: { limit, offset } } })),
   testPostProcessing: (body: PostProcessTestRequest) => unwrap(client.POST("/api/post-processing/test", { body })),

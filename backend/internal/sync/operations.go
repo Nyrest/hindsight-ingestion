@@ -4,15 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"golang.org/x/sync/errgroup"
-	"gorm.io/gorm/clause"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
-	"gorm.io/gorm"
+	"golang.org/x/sync/errgroup"
+	"gorm.io/gorm/clause"
 
 	"github.com/Nyrest/hindsight-ingestion/internal/hindsight"
+	"github.com/Nyrest/hindsight-ingestion/internal/httpx"
 	"github.com/Nyrest/hindsight-ingestion/internal/models"
 )
 
@@ -31,6 +32,7 @@ func (r *runner) flushText() error {
 			return err
 		}
 		mi := hindsight.MemoryItem{
+			Filename:          orEmpty(j.content.FileName, j.item.Name),
 			ObservationScopes: scopes,
 			Blocks:            j.content.Blocks,
 			Content:           j.content.Text,
@@ -41,6 +43,14 @@ func (r *runner) flushText() error {
 			Strategy:          r.task.RetainStrategy,
 			UpdateMode:        "replace",
 		}
+		if r.knowledge() {
+			mi.Strategy = r.task.KnowledgeStrategy
+			if name := strings.ToLower(mi.Filename); name != "" && !strings.HasSuffix(name, ".md") && !strings.HasSuffix(name, ".txt") {
+				mi.Filename += ".md"
+			}
+		} else {
+			md["_ingestion_write_run"] = r.run.ID
+		}
 		if j.content.TimestampUnset {
 			mi.Timestamp = "unset"
 		} else if ts := pickTime(j.content.Timestamp, j.item.ModifiedAt); !ts.IsZero() {
@@ -50,20 +60,9 @@ func (r *runner) flushText() error {
 		keys = append(keys, j.row.DestinationDocumentID+"\x00"+j.row.TargetFingerprint)
 	}
 	operationID := OperationID(r.run.ID, keys)
-	if err := r.recordRetainIntent(batch); err != nil {
+	intent, err := r.beginWrite(batch, operationID, "")
+	if err != nil {
 		return err
-	}
-	if r.sharedDocs != nil {
-		if err := r.reserveShared(batch, operationID); err != nil {
-			return err
-		}
-	}
-	var retainIntent string
-	if r.task.SourceType == "caldav" || r.task.SourceType == "email" || r.task.SourceType == "steam" || r.task.SourceType == "google_people" {
-		retainIntent = uuid.NewString()
-		if err := r.e.DB.WithContext(r.ctx).Create(&models.HindsightOperation{ID: retainIntent, RunID: r.run.ID, RemoteOperationID: operationID, Type: "retain_intent", Status: "submitted"}).Error; err != nil {
-			return err
-		}
 	}
 	ops, err := r.dest.RetainBatch(r.ctx, r.task.DestinationBankID, items, operationID)
 	if err != nil {
@@ -71,24 +70,9 @@ func (r *runner) flushText() error {
 			return r.ctx.Err()
 		}
 		// A destination failure is run-fatal: no point continuing.
-		return fmt.Errorf("hindsight retain: %w", err)
+		return fmt.Errorf("hindsight retain: %w", r.rejectKnownFailure(intent, err))
 	}
-	if r.sharedDocs != nil {
-		err = r.recordSharedOperations(ops, operationID)
-	} else if retainIntent != "" {
-		err = r.e.DB.WithContext(r.ctx).Transaction(func(tx *gorm.DB) error {
-			rows := r.operationRows(ops, "retain")
-			if len(rows) > 0 {
-				if err := tx.Create(&rows).Error; err != nil {
-					return err
-				}
-			}
-			return tx.Model(&models.HindsightOperation{}).Where("id = ?", retainIntent).Update("status", "completed").Error
-		})
-	} else {
-		err = r.recordOps(ops, "retain")
-	}
-	if err != nil {
+	if err := r.acknowledge(intent, ops, "retain"); err != nil {
 		return err
 	}
 	for _, j := range batch {
@@ -128,26 +112,32 @@ func (r *runner) retainFile(job retainJob, tags []string, md map[string]string) 
 	if r.maxSz > 0 {
 		body = &limitedReader{r: content.Body, n: r.maxSz}
 	}
+	token := uuid.NewString()
+	if r.knowledge() {
+		meta.Strategy = r.task.KnowledgeStrategy
+	} else {
+		md["_ingestion_write_run"] = r.run.ID
+		md["_ingestion_fingerprint"] = token
+	}
+	intent, err := r.beginWrite([]retainJob{job}, "", token)
+	if err != nil {
+		return err
+	}
 	ops, err := r.dest.RetainFile(r.ctx, r.task.DestinationBankID, meta, name, mimeType, body)
 	if err != nil {
 		if r.ctx.Err() != nil {
 			return r.ctx.Err()
 		}
-		return r.fail(row, item, fmt.Errorf("upload file: %w", err))
+		row.DestinationPresent = true
+		row.SyncedFingerprint = ""
+		return r.fail(row, item, fmt.Errorf("upload file: %w", r.rejectKnownFailure(intent, err)))
 	}
-	if err := r.recordOps(ops, "file_retain"); err != nil {
+	if err := r.acknowledge(intent, ops, "file_retain"); err != nil {
 		return err
 	}
 	r.pending = append(r.pending, pendingItem{row: row, ops: ops})
 	r.logf("debug", "Uploaded file %s", displayName(item))
 	return nil
-}
-
-func (r *runner) recordOps(ops []string, typ string) error {
-	if len(ops) == 0 {
-		return nil
-	}
-	return r.e.DB.WithContext(r.ctx).Create(r.operationRows(ops, typ)).Error
 }
 
 func (r *runner) operationRows(ops []string, typ string) []models.HindsightOperation {
@@ -250,7 +240,7 @@ func (r *runner) awaitWindow() error {
 		polls.SetLimit(operationPollConcurrency)
 		for i, op := range opRows {
 			polls.Go(func() error {
-				statuses[i], pollErrors[i] = r.dest.GetOperation(pollCtx, r.task.DestinationBankID, op.RemoteOperationID)
+				statuses[i], pollErrors[i] = CheckOperation(pollCtx, r.dest, r.task.DestinationBankID, op)
 				return nil
 			})
 		}
@@ -274,12 +264,24 @@ func (r *runner) awaitWindow() error {
 				op.Status = st.Status
 				still = append(still, op)
 			case "failed":
-				if op.RetryCount < OperationRetryLimit && st.RetryCount < OperationRetryLimit {
-					if err := r.dest.RetryOperation(pollCtx, r.task.DestinationBankID, op.RemoteOperationID); err == nil {
-						op.RetryCount++
+				if op.ClientRetries < OperationRetryLimit && st.RetryCount < OperationRetryLimit && st.OperationType != "verification" {
+					// The remote counter resets on POST /retry. Reserve a local
+					// attempt before the call, even if its response goes missing.
+					op.ClientRetries++
+					if err := r.e.DB.WithContext(r.ctx).Model(&op).Update("client_retries", op.ClientRetries).Error; err != nil {
+						return err
+					}
+					err := r.dest.RetryOperation(pollCtx, r.task.DestinationBankID, op.RemoteOperationID)
+					if err == nil || !rejectedSubmission(err) || httpx.IsStatus(err, 409) {
+						// The server may have accepted the retry even when its
+						// response was lost. Keep the write fenced until we know.
 						op.Status = "retrying"
 						still = append(still, op)
-						r.logf("warn", "Hindsight operation %s failed (%s); retrying", op.RemoteOperationID, st.ErrorMessage)
+						if err != nil {
+							r.logf("warn", "Checking unconfirmed retry for Hindsight operation %s: %v", op.RemoteOperationID, err)
+						} else {
+							r.logf("warn", "Hindsight operation %s failed (%s); retrying", op.RemoteOperationID, st.ErrorMessage)
+						}
 						break
 					}
 				}
@@ -321,6 +323,15 @@ func (r *runner) awaitWindow() error {
 			}
 		}
 		row := p.row
+		if r.run.SyncMode == models.SyncReprocess {
+			if failure != "" {
+				r.run.FailedCount++
+				r.recordFailure(row.SourceItemID, failure)
+			} else {
+				r.run.UpdatedCount++
+			}
+			continue
+		}
 		if failure != "" {
 			r.run.FailedCount++
 			r.recordFailure(row.SourceItemID, failure)

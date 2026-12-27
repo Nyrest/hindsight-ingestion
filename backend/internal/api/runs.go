@@ -100,6 +100,7 @@ type operationDTO struct {
 	Type              string `json:"type"`
 	Status            string `json:"status"`
 	RetryCount        int    `json:"retryCount"`
+	ClientRetries     int    `json:"clientRetries,omitempty"`
 	CreatedAt         string `json:"createdAt"`
 	UpdatedAt         string `json:"updatedAt"`
 }
@@ -124,7 +125,7 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 	for _, o := range ops {
 		opDTOs = append(opDTOs, operationDTO{
 			ID: o.ID, RemoteOperationID: o.RemoteOperationID, Type: o.Type, Status: o.Status,
-			RetryCount: o.RetryCount, CreatedAt: timeStr(o.CreatedAt), UpdatedAt: timeStr(o.UpdatedAt),
+			RetryCount: o.RetryCount, ClientRetries: o.ClientRetries, CreatedAt: timeStr(o.CreatedAt), UpdatedAt: timeStr(o.UpdatedAt),
 		})
 	}
 	logs := []logDTO{}

@@ -8,6 +8,7 @@ import (
 	"github.com/Nyrest/hindsight-ingestion/internal/connectors"
 	"github.com/Nyrest/hindsight-ingestion/internal/connectors/sqlsource"
 	"github.com/Nyrest/hindsight-ingestion/internal/hindsight"
+	"github.com/Nyrest/hindsight-ingestion/internal/models"
 	"github.com/Nyrest/hindsight-ingestion/internal/settings"
 	"github.com/Nyrest/hindsight-ingestion/internal/sync"
 )
@@ -53,6 +54,7 @@ func (s *Server) endpoints() []endpoint {
 		{"POST", "/api/tasks/{id}/dry-run", s.dryRunTask, nil, sync.DryRunResult{}, 200},
 		{"POST", "/api/tasks/{id}/full-reconcile", s.runTask("full"), nil, runTriggeredDTO{}, 202},
 		{"POST", "/api/tasks/{id}/full-reingest", s.runTask("reingest"), nil, runTriggeredDTO{}, 202},
+		{"POST", "/api/tasks/{id}/reprocess", s.runTask(models.SyncReprocess), nil, runTriggeredDTO{}, 202},
 		{"POST", "/api/tasks/{id}/cancel", s.cancelTask, nil, cancelDTO{}, 202},
 		{"GET", "/api/tasks/{id}/runs", s.taskRuns, nil, runPageDTO{}, 200},
 		{"GET", "/api/runs", s.listRuns, nil, runPageDTO{}, 200},

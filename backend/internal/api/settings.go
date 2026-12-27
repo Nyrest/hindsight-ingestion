@@ -96,7 +96,7 @@ func (s *Server) saveSettings(ctx context.Context, previous, current settings.Se
 			}
 		}
 		if !reflect.DeepEqual(previous.ObservationScope, current.ObservationScope) {
-			if err := tx.Model(&models.Task{}).Where("observation_scope_mode = ? AND source_type IN ?", "global", []string{"notion", "siyuan"}).Updates(map[string]any{"reconcile_required": true, "policy_revision": gorm.Expr("policy_revision + 1"), "config_revision": gorm.Expr("config_revision + 1")}).Error; err != nil {
+			if err := tx.Model(&models.Task{}).Where("destination_type <> ? AND observation_scope_mode = ? AND source_type IN ?", "knowledge", "global", []string{"notion", "siyuan"}).Updates(map[string]any{"reconcile_required": true, "policy_revision": gorm.Expr("policy_revision + 1"), "config_revision": gorm.Expr("config_revision + 1")}).Error; err != nil {
 				return err
 			}
 		}
@@ -113,7 +113,7 @@ func (s *Server) saveSettings(ctx context.Context, previous, current settings.Se
 				}
 			}
 			if len(sourceTypes) > 0 {
-				if err := reconcile(tx.Model(&models.Task{}).Where("inline_multimodal_mode = ? AND source_type IN ?", models.FilePolicyGlobal, sourceTypes)); err != nil {
+				if err := reconcile(tx.Model(&models.Task{}).Where("destination_type <> ? AND inline_multimodal_mode = ? AND source_type IN ?", "knowledge", models.FilePolicyGlobal, sourceTypes)); err != nil {
 					return err
 				}
 			}

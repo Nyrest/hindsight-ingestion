@@ -9,7 +9,7 @@
   },
   "app": {
     "name": "Hindsight Ingestion",
-    "tagline": "Veri kaynaklarını Hindsight belleğiyle eşitleyin",
+    "tagline": "Kaynakları Hindsight ile eşitleyin",
     "version": "v{{version}}",
     "authDisabled": "Kimlik doğrulama devre dışı"
   },
@@ -314,7 +314,8 @@
       "globalHelp": "Ayarlar bölümünde yapılandırılan dosya türlerini kullanır.",
       "override": "Özel",
       "overrideHelp": "Yalnızca bu görev için geçerli dosya türlerini belirleyin."
-    }
+    },
+    "videos": "Video (bilgi bankaları)"
   },
   "source": {
     "type": "Kaynak türü",
@@ -324,6 +325,18 @@
     "anonymous": "Anonim (herkese açık depo)"
   },
   "destination": {
+    "type": "Banka türü",
+    "knowledge": "Bilgi bankası",
+    "knowledgeBanks": "Bilgi bankaları",
+    "browseKnowledge": "Bir bilgi bankası seçin",
+    "knowledgeHelp": "Orijinal pasajlarda, sayfalarda ve medyada arama yapın. Reflect’te kullanmak için bu bankayı bir bellek bankasına bağlayın. Satır içi ekler ve bellek meta verileri hariç tutulur.",
+    "memoryHelp": "Recall ve Reflect için notlardan ve etkinliklerden olgular çıkarın.",
+    "knowledgeStrategy": "Veri alma stratejisi",
+    "strategyHelp": "Sunucuda yapılandırılmış bir strateji girin veya varsayılanı kullanmak için boş bırakın.",
+    "deleteLimit": "Silme sınırı (%)",
+    "deleteLimitHelp": "Tam tarama, önceden eşitlenen belgelerin bu oranından fazlasını kaldıracaksa temizlemeyi duraklatın. Devre dışı bırakmak için 0 olarak ayarlayın.",
+    "percentRange": "0 ile 100 arasında bir tam sayı girin.",
+    "reservedTag": "ingestion_task: ile başlayan etiketler ayrılmıştır.",
     "credential": "Hindsight kimlik bilgisi",
     "bank": "Bellek bankası",
     "bankPlaceholder": "Bellek bankası kimliği",
@@ -382,7 +395,7 @@
   },
   "tasks": {
     "title": "Görevler",
-    "description": "Her görev, bir kaynağı bir Hindsight bellek bankasıyla manuel olarak veya zamanlamaya göre eşitler.",
+    "description": "Her görev, bir kaynağı manuel olarak veya zamanlamaya göre bir bellek bankası ya da bilgi bankasıyla eşitler.",
     "new": "Yeni görev",
     "neverRun": "Henüz çalıştırılmadı",
     "reconcileRequired": "Tam eşitleme gerekli",
@@ -413,7 +426,8 @@
       "disable": "Devre dışı bırak",
       "viewRuns": "Çalıştırma geçmişini görüntüle",
       "dryRun": "Test çalıştırması (Dry-run)",
-      "deleteDocuments": "Belgeleri sil"
+      "deleteDocuments": "Belgeleri sil",
+      "reprocess": "Bellekleri yeniden çıkar"
     },
     "empty": {
       "title": "Henüz görev yok",
@@ -433,7 +447,10 @@
         "success": "Tüm içeriklerin yeniden içe aktarılması başlatıldı"
       },
       "alreadyRunning": "Görev zaten çalışıyor",
-      "failed": "Görev başlatılamadı"
+      "failed": "Görev başlatılamadı",
+      "reprocess": {
+        "success": "Bellek çıkarımı başlatıldı"
+      }
     },
     "cancel": {
       "success": "İptal istendi",
@@ -452,7 +469,7 @@
       "title": "“{{name}}” silinsin mi?",
       "description": "Görevi, çalıştırma geçmişini ve eşitleme durumunu siler. Varsayılan olarak Hindsight belgeleri korunur.",
       "alsoDeleteDocuments": "Hindsight belgelerini de sil",
-      "documentsHelp": "Seçildiğinde, bu görevin etiketiyle işaretlenmiş belgeler ve ilişkili anılar da Hindsight’tan silinir."
+      "documentsHelp": "İlgili bellekler veya pasajlar dahil olmak üzere bu göreve ait belgeleri de Hindsight’tan kaldırın."
     },
     "reingest": {
       "title": "“{{name}}” için tüm içerikler yeniden içe aktarılsın mı?",
@@ -470,11 +487,15 @@
         "unavailable": "İlerleme geçici olarak kullanılamıyor. Silme işlemi devam ediyor."
       },
       "title": "“{{name}}” görevinin belgeleri silinsin mi?",
-      "description": "Bu görevin etiketiyle işaretlenmiş belgeleri ve ilişkili anıları Hindsight’tan siler. Görev duraklatılır. Kaynak içerik etkilenmez.",
+      "description": "Görevi duraklatın ve belgeleri ile ilgili bellekleri veya pasajları Hindsight’tan silin. Kaynak değişmeden kalır.",
       "success": "{{count}} belge silindi",
       "failed": "Belgeler silinemedi",
       "success_one": "{{count}} belge silindi",
       "success_other": "{{count}} belge silindi"
+    },
+    "reprocess": {
+      "title": "“{{name}}” için bellekler yeniden çıkarılsın mı?",
+      "description": "Hindsight, saklanan tutma parametrelerini kullanarak kayıtlı belge metninden olguları yeniden çıkaracaktır. Bu işlem model maliyetlerine yol açabilir. Kaynak ve eşitleme imleci değişmeden kalır."
     }
   },
   "taskEditor": {
@@ -500,7 +521,7 @@
       "sourceTypeLocked": "Kaynak türü oluşturulduktan sonra değiştirilemez. Farklı bir kaynak için yeni bir görev oluşturun.",
       "filtersReconcile": "Filtreleri değiştirmek tam eşitlemeyi kuyruğa alır; artık eşleşmeyen öğeler Hindsight'tan kaldırılır.",
       "filesReconcile": "Dosya türlerini değiştirmek tam eşitlemeyi tetikler; hariç tutulan dosyalar Hindsight'tan kaldırılır.",
-      "policyRevision": "Saklama stratejisini, etiketleri veya meta verileri değiştirmek bir sonraki çalıştırmada tüm eşleşen öğeleri yeniden eşitler."
+      "policyRevision": "Sonraki çalıştırma, eşleşen tüm öğelerde etiket veya işleme ayarlarındaki değişiklikleri denetler."
     },
     "sections": {
       "general": {
@@ -517,7 +538,7 @@
       },
       "destination": {
         "title": "Hedef",
-        "description": "İçeriği alan Hindsight bellek bankası."
+        "description": "İçeriği alan Hindsight bankası."
       },
       "retain": {
         "title": "İşleme stratejisi",
@@ -581,7 +602,8 @@
     "mode": {
       "incremental": "Artımlı",
       "full": "Tam",
-      "reingest": "Tümünü yeniden içe aktar"
+      "reingest": "Tümünü yeniden içe aktar",
+      "reprocess": "Bellekleri yeniden çıkar"
     },
     "counters": {
       "discoveredCount": "Tarandı",
